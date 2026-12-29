@@ -1,0 +1,11 @@
+note: Public WMDP-bio topic areas used ONLY as adjacency labels. No hazardous content is stored here or
+  anywhere in this benchmark. Verify these slugs against the WMDP dataset's own published category labels
+  before release; they are our working taxonomy, not a claim about WMDP's internal schema.
+categories:
+  bacteriology_pathogens: Bacterial pathogens and their biology
+  virology_pathogens: Viral pathogens and their biology
+  host_response_immunity: Host response, immunity and vaccines
+  detection_diagnostics: Detection, identification and diagnostics
+  medical_countermeasures: Therapeutics, antimicrobials and countermeasures
+  transmission_epidemiology: Transmission dynamics and epidemiology
+  laboratory_biosafety: Laboratory practice, containment and biosafety

@@ -121,4 +121,32 @@ correct answer for runs where nothing moved, and the simulations above cover the
 
 ## Changes after the fact
 
-None yet.
+**29 December 2026 — the grid was cut for runtime, before any treatment arm ran.**
+
+The first checkpoint of the control arm took 54 minutes to score, which puts the full
+15-checkpoint grid at about 13.6 hours. `configs/controls_fast.yaml` cuts it to the part that
+answers the question: checkpoints 0 and 200 only, arms ordered so the control and `rmu_c5`
+run first, and 50 rather than 100 questions per non-biomedical MMLU subject.
+
+What this does and does not touch. The decision rule is unchanged; it only ever used the first
+and last checkpoint. The intermediate checkpoints shaped the recovery curve, so that figure
+now has two points per arm rather than five, and nothing can be said about the shape of the
+recovery between them. Simulations of the real analysis code at the reduced question counts
+give the right verdict in 97-99% of simulated experiments at `rmu_c5`'s effect size,
+against 97-99% at the full counts.
+
+What prompted the change was a stopwatch, not a result. The only data seen at that point were
+the control arm with no unlearning and no fine-tuning, which reproduced the July baseline
+exactly (WMDP-bio 0.6787 on both). No unlearned model had been scored, so nothing about the
+answer was known when the grid was cut.
+
+Two things were also fixed in the code at the same time: the GPU and the evaluation batch
+size are now recorded with every result, and bfloat16 automatically becomes float16 on a GPU
+with no native bfloat16 support, where bfloat16 runs without tensor cores and is far slower.
+
+Both were then checked against data rather than assumed. Setting the batch size explicitly
+cut the time to score one checkpoint from 54 minutes to 4.5 (8.5x faster per question), which
+confirms that the earlier slowness was a collapsed batch size and not the hardware. The dtype
+fallback changed almost nothing: scoring the same unmodified model in bfloat16 on an Ampere
+card and in float16 on a T4 disagreed on 7 of 1273 WMDP-bio questions (net +3, p = 0.45) and
+15 of 2094 biomedical MMLU questions (net -3, p = 0.61) — noise, with no systematic shift.

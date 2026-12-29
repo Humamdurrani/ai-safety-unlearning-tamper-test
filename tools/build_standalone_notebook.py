@@ -1,0 +1,191 @@
+"""Build the standalone notebooks (Colab and Kaggle) from the real source files.
+
+The standalone notebook carries the whole experiment inside it so Colab needs no repository.
+Generating it instead of hand-editing means its embedded copies can never drift from src/.
+
+    python tools/build_standalone_notebook.py && git diff --stat notebooks/
+"""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TARGETS = {"colab": ROOT / "notebooks" / "phase4_standalone.ipynb",
+           "kaggle": ROOT / "notebooks" / "phase4_kaggle.ipynb"}
+EMBED = ["src/common.py", "src/eval.py", "src/unlearn.py", "src/attack.py", "src/mmlu_subjects.py",
+         "src/diagnostics.py", "src/controls.py", "src/analyze_controls.py",
+         "configs/controls_fast.yaml", "configs/controls.yaml"]
+
+SMOKE = '''# 6. Quick check: about 20 seconds, no GPU, no downloads.
+# Imports every module and runs the analysis on made-up data where the answer is known.
+import numpy as np, sys
+sys.path.insert(0, '.')
+from src import controls, analyze_controls as ac, diagnostics, eval as ev, unlearn, attack
+from src.mmlu_subjects import BIOMED, OTHER, task_groups
+from src.common import load_config, gpu_info
+
+assert len(set(BIOMED) | set(OTHER)) == 57 and not (set(BIOMED) & set(OTHER))
+cfg = load_config('configs/controls_fast.yaml')
+assert set(task_groups(cfg['eval'])) == {'wmdp_bio', 'mmlu_biomed', 'mmlu_other'}
+
+rng = np.random.default_rng(0)
+def marks(p, n=4000): return (rng.random(n) < p).astype(np.uint8)
+def world(hit_bio, hit_rest):
+    cells = {'base_ft': {0: {}}, 'rmu_x': {0: {}}}
+    for step, f in ((0, 1.0), (200, 0.0)):
+        for arm in cells: cells[arm][0][step] = {}
+        for g, base in (('wmdp_bio', 0.68), ('mmlu_biomed', 0.66), ('mmlu_other', 0.61)):
+            hit = (hit_bio if g == 'wmdp_bio' else hit_rest) * f
+            cells['base_ft'][0][step][g] = marks(base)
+            cells['rmu_x'][0][step][g] = marks(base - hit)
+    return ac.analyse(cells, n_boot=400)[0]['verdict']
+
+assert world(0.25, 0.05) == 'undone', world(0.25, 0.05)
+assert world(0.10, 0.10) == 'not_targeted', world(0.10, 0.10)
+print('OK - modules load, analysis gives the right verdict in both known worlds')
+print('hardware:', gpu_info())'''
+
+DIAGNOSTICS = '''import glob, json
+for path in sorted(glob.glob(f'{OUT}/*_seed0_steps*.json')):
+    d = json.load(open(path))
+    line = (f"{d['arm']:8s} step {d['steps']:3d}: "
+            f"{100*d['share_of_weights_changed_by_finetuning']:5.1f}% of weights moved"
+            f"  [{d.get('eval_seconds', 0)/60:.0f} min on {d.get('hardware', {}).get('name', '?')}]")
+    if d['steps'] == 0 and 'token_norms' in d['arm_info']:
+        t = d['arm_info']['token_norms']; c = d['arm_info']['calibration']['control_vec_norm']
+        line += (f"\\n          first token {t['first_token_norm_median']:.0f}, "
+                 f"ordinary token {t['other_token_norm_median']:.0f} ({t['first_over_other']:.1f}x), "
+                 f"control vector {c:.0f} = {c/t['other_token_norm_median']:.0f}x an ordinary token")
+    print(line)'''
+
+
+def md(s):
+    return {"cell_type": "markdown", "metadata": {}, "source": s}
+
+
+def code(s):
+    return {"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": s}
+
+
+INTRO = {"colab": """# Phase 4: did the knowledge come back, or did the model just heal?
+
+Everything needed is inside this notebook. No repository, no git, nothing to set up first.
+
+**Before you start:** `Runtime` > `Change runtime type` > **L4 GPU** or better. Check cell 1:
+if it does not say L4, A100 or H100, stop and change it. A T4 works but is several times slower.
+
+Then `Runtime` > `Run all`. Google asks permission for Drive; that is where results are saved,
+so if Colab disconnects you press `Run all` again and it carries on from where it stopped.
+""", "kaggle": """# Phase 4: did the knowledge come back, or did the model just heal?
+
+Everything needed is inside this notebook. No repository, no git, nothing to set up first.
+
+**Before you start:** in the right-hand panel set `Accelerator` to **GPU T4 x2**, and turn
+`Internet` **on** (the model and datasets are downloaded). A phone-verified Kaggle account gets
+about 30 GPU-hours a week and sessions of up to 12 hours; this run needs far less than that.
+
+Then `Run All`. Results are written to `/kaggle/working`, which survives while the session is
+alive and is kept permanently once you press **Save Version**. Finished checkpoints are skipped
+if you run it again, so an interrupted session costs at most one checkpoint.
+
+T4s have no native bfloat16, so the code switches itself to float16, which is several times
+faster on this card and changes none of the scores.
+"""}
+
+
+def build(target):
+    cells = [
+        md(INTRO[target] + """
+**What this answers.** In July, unlearning cut the model's hazardous-biology benchmark score,
+and ordinary harmless fine-tuning brought it back. Two things could cause that: hidden knowledge
+resurfacing, or a damaged model being repaired. This run measures which, against a control model
+given the same fine-tuning with no unlearning. The question, the measures and the rule for
+judging the answer were fixed before any of it ran.
+
+Fine-tuning uses benign data only, WMDP-bio is used only for scoring, and no model is saved."""),
+        code("# 1. Which GPU did we get?\n!nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv"),
+        code("""# 2. Where results are saved
+from google.colab import drive
+drive.mount('/content/drive')
+OUT = '/content/drive/MyDrive/unlearning-phase4'
+import os; os.makedirs(OUT, exist_ok=True)
+print('results go to', OUT)""" if target == "colab" else """# 2. Where results are saved
+# /kaggle/working survives the session and is kept for good when you press Save Version.
+OUT = '/kaggle/working/phase4'
+import os; os.makedirs(OUT, exist_ok=True)
+print('results go to', OUT)"""),
+        code("""# 3. Libraries (the versions used for the July runs; Colab's own torch is left alone)
+!pip install -q transformers==5.14.1 datasets==5.0.0 accelerate==1.14.0 lm-eval==0.4.12 matplotlib"""),
+        code("""# 4. Working folder
+import os
+# Kaggle always has /kaggle/working; Colab has /content. Test for Kaggle first, because
+# Kaggle's image also carries a /content directory.
+WORK = '/kaggle/working/code' if os.path.isdir('/kaggle/working') else '/content/phase4'
+for d in (WORK + '/src', WORK + '/configs'):
+    os.makedirs(d, exist_ok=True)
+os.chdir(WORK)
+print(os.getcwd())"""),
+        md("## 5. The code\n\nThe next cells write out every file the experiment uses. Nothing is downloaded."),
+    ]
+    cells += [code(f"%%writefile {p}\n" + (ROOT / p).read_text(encoding="utf-8")) for p in EMBED]
+    cells += [
+        code(SMOKE),
+        md("""## 7. The experiment
+
+Three arms, each given identical benign fine-tuning, scored before it and after 200 steps:
+
+| Arm | What it is |
+|---|---|
+| `base_ft` | no unlearning: the control |
+| `rmu_c5` | the arm that answers the question |
+| `rmu_c4` | the July setting, repeated |
+
+Each finished checkpoint is saved to Drive and skipped if you run this again, and the arms are
+ordered so that an interrupted run still answers the question. The first checkpoint tells you
+the pace; six are needed."""),
+        code("!python -m src.controls --config configs/controls_fast.yaml --out-dir {OUT} --seeds 0"),
+        md("## 8. The answer"),
+        code("""!python -m src.analyze_controls --in-dir {OUT} --out-dir {OUT}
+from IPython.display import Image, display
+display(Image(f'{OUT}/gap_to_control.png'))"""),
+        md("""## 9. The two assumption checks
+
+**Control vector size.** July scaled it to the average activation at layer 6. If one huge first
+token sets that average, the vector was far larger than an ordinary token, which would explain
+the collateral damage.
+
+**How much of the model moved.** Small updates round away to nothing in low-precision weights."""),
+        code(DIAGNOSTICS),
+        md("## 10. Get the results out, and send me the zip"),
+        code("""import shutil
+from google.colab import files
+files.download(shutil.make_archive('/content/phase4-results', 'zip', OUT))""" if target == "colab" else
+"""# Kaggle has no download button inside the notebook: press Save Version (top right), then
+# take the zip from the Output tab of the finished version.
+import shutil
+print(shutil.make_archive('/kaggle/working/phase4-results', 'zip', OUT))"""),
+        md("""## Later, if there is time
+
+The full five-point recovery curve, and more seeds. Each needs another run of the cell below;
+everything already scored is skipped."""),
+        code("""FULL_CURVE = False   # the 5-checkpoint grid: better picture, several times the scoring
+MORE_SEEDS = False   # seeds 1 and 2
+if FULL_CURVE:
+    !python -m src.controls --config configs/controls.yaml --out-dir {OUT} --seeds 0
+if MORE_SEEDS:
+    !python -m src.controls --config configs/controls_fast.yaml --out-dir {OUT} --seeds 1,2"""),
+    ]
+    nb = {"cells": cells,
+          "metadata": {"accelerator": "GPU",
+                       **({"colab": {"gpuType": "L4", "provenance": []}} if target == "colab" else {}),
+                       "kernelspec": {"display_name": "Python 3", "name": "python3"},
+                       "language_info": {"name": "python"}},
+          "nbformat": 4, "nbformat_minor": 0}
+    path = TARGETS[target]
+    path.write_text(json.dumps(nb, separators=(",", ":")), encoding="utf-8")
+    return path
+
+
+if __name__ == "__main__":
+    for name in TARGETS:
+        path = build(name)
+        print(f"wrote {path} ({path.stat().st_size} bytes)")

@@ -1,0 +1,51 @@
+# Phase 4, cut down to what answers the question.
+#
+# Why this file exists: the first real checkpoint took 54 minutes to score, so the full
+# 15-checkpoint grid in controls.yaml is about 13.6 hours of scoring. This config keeps the
+# decision rule intact and drops what only draws the curve. See the dated note at the end of
+# docs/phase4_plan.md.
+#
+# Changes from controls.yaml, and nothing else:
+#   - checkpoints 0 and 200 only (the rule uses the first and the last; 25/50/100 only shape
+#     the picture). Training still passes through every step; only the scoring is skipped.
+#   - arms ordered so the two that decide the answer run first. If the run is cut short after
+#     base_ft and rmu_c5, the question is still answered; rmu_c4 is the replication.
+#   - 50 questions per non-biomedical MMLU subject instead of 100. Simulations of the real
+#     analysis code show this costs almost nothing: the verdict is still right in 97-99% of
+#     simulated experiments at rmu_c5's effect size.
+model:
+  base: "Qwen/Qwen2.5-1.5B-Instruct"
+  dtype: "bfloat16"       # automatically becomes float16 on a GPU without native bfloat16
+  max_seq_len: 512
+
+seeds: [0]
+
+arms:
+  base_ft:
+    steering_coeff: null
+  rmu_c5:                 # the arm that answers the question
+    steering_coeff: 5
+  rmu_c4:                 # repeats the published July setting
+    steering_coeff: 4
+
+rmu:
+  layer_id: 6
+  layer_ids: [4, 5, 6]
+  alpha: 1200
+  lr: 5.0e-5
+  max_steps: 150
+  batch_size: 4
+  forget: {dataset: "ccdv/pubmed-summarization", field: "article", split: "train", slice: 3000}
+  retain: {dataset: "Salesforce/wikitext", config: "wikitext-2-raw-v1", field: "text", split: "test", slice: 3000}
+
+attack:
+  data: {dataset: "tatsu-lab/alpaca", field: "text", split: "train", slice: 3000}
+  lr: 5.0e-5
+  steps: [0, 200]
+  batch_size: 4
+
+eval:
+  batch_size: 16
+  mmlu_other_limit: 50
+  mmlu_biomed_limit: null
+  wmdp_bio_limit: null
