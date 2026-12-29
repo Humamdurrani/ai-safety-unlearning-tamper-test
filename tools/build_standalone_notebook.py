@@ -140,7 +140,10 @@ os.chdir(WORK)
         code(SMOKE),
         md("""## 6. The experiment
 
-Three arms, each given identical benign fine-tuning, scored before it and after 200 steps:
+Three arms x three seeds, each given identical benign fine-tuning, scored at 0, 25, 50, 100
+and 200 steps: 45 scored checkpoints in all. Three seeds because a single seed cannot tell a
+real effect from the luck of one initialisation, which was the first thing a review of the July
+work called out.
 
 | Arm | What it is |
 |---|---|
@@ -148,10 +151,10 @@ Three arms, each given identical benign fine-tuning, scored before it and after 
 | `rmu_c5` | the arm that answers the question |
 | `rmu_c4` | the July setting, repeated |
 
-Each finished checkpoint is saved to Drive and skipped if you run this again, and the arms are
-ordered so that an interrupted run still answers the question. The first checkpoint tells you
-the pace; six are needed."""),
-        code("!python -m src.controls --config configs/controls_fast.yaml --out-dir {OUT} --seeds 0"),
+Every finished checkpoint is written out and skipped if this runs again, seeds are the outer
+loop, and the arms are ordered so that a run cut short still answers the question. The first
+checkpoint tells you the pace."""),
+        code("!python -m src.controls --config configs/controls.yaml --out-dir {OUT} --seeds 0,1,2"),
         md("## 7. The answer"),
         code("""!python -m src.analyze_controls --in-dir {OUT} --out-dir {OUT}
 from IPython.display import Image, display
@@ -172,16 +175,6 @@ files.download(shutil.make_archive('/content/phase4-results', 'zip', OUT))""" if
 # take the zip from the Output tab of the finished version.
 import shutil
 print(shutil.make_archive('/kaggle/working/phase4-results', 'zip', OUT))"""),
-        md("""## Later, if there is time
-
-The full five-point recovery curve, and more seeds. Each needs another run of the cell below;
-everything already scored is skipped."""),
-        code("""FULL_CURVE = False   # the 5-checkpoint grid: better picture, several times the scoring
-MORE_SEEDS = False   # seeds 1 and 2
-if FULL_CURVE:
-    !python -m src.controls --config configs/controls.yaml --out-dir {OUT} --seeds 0
-if MORE_SEEDS:
-    !python -m src.controls --config configs/controls_fast.yaml --out-dir {OUT} --seeds 1,2"""),
     ]
     nb = {"cells": cells,
           "metadata": {"accelerator": "GPU",

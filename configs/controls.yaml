@@ -10,13 +10,16 @@ model:
 
 seeds: [0]              # add 1 and 2 after the first pass looks sane
 
-arms:
+arms:                   # ordered so that an interrupted run still answers the question:
+                        # the control first, then the arm the question turns on, then the
+                        # repeat of July. Seeds are the outer loop, so a run cut short
+                        # leaves whole seeds finished rather than three partial ones.
   base_ft:              # the control: same fine-tuning, no unlearning
     steering_coeff: null
-  rmu_c4:               # repeats the published setting
-    steering_coeff: 4
   rmu_c5:               # the setting where the July data show the clearest targeting
     steering_coeff: 5
+  rmu_c4:               # repeats the published setting
+    steering_coeff: 4
 
 rmu:
   layer_id: 6
