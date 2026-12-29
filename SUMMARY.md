@@ -19,23 +19,26 @@ designed to undo the forgetting. Within just 25 rounds of this ordinary training
 score had already climbed back to 66%. By 200 rounds, it was at 67.5% almost exactly
 back where it started before anything was removed.
 
-In other words: the "forgetting" didn't hold up against completely normal, non-malicious
+In other words: the lower score didn't hold up against completely normal, non-malicious
 use of the model. Nobody had to try to break it.
 
 This matters because a lot of the safety promises made about open, downloadable AI models
 rest on the idea that you can strip out a dangerous capability and it'll stay stripped.
-This small test suggests that, at least for the method I used, that's not really true
-the capability was suppressed, not removed, and a small amount of unrelated fine-tuning
-brought it right back. That's exactly the concern that AI safety researcher Stephen Casper
-has raised about these techniques, and this project is one small, independently-run
-example that lines up with his argument.
+AI safety researcher Stephen Casper has warned that these techniques hide a capability
+rather than remove it, and a 2024 study of a larger model found the same kind of rebound.
+
+There is one thing I can't rule out yet. The "forgetting" step also made the model a bit
+worse at everything, not only at biology. So the rebound might be hidden knowledge coming
+back, or it might be a slightly damaged model getting better again. Those are very different
+conclusions, and my first experiment didn't measure what is needed to tell them apart. The
+next one does. I wrote down how I'll judge the result before running it.
 
 A few honest caveats: I used a much smaller model and a stand-in training dataset instead
 of the exact one the original method's authors used (theirs required special access I
 didn't request), so my numbers are illustrative rather than an exact match to published
-results. I also stopped the fine-tuning test at 200 rounds, and the recovery was still
-climbing at that point so in reality, even more of the forgotten knowledge would likely
-come back with a bit more training.
+results. The drop I started from was small, about 7 points, so "how much came back" has a
+wide margin of error: my best estimate is 94%, but anything from half to all of it fits the
+data.
 
 One safety note: at no point did this project create or store anything actually
 dangerous. The test questions are a measurement tool built by safety researchers, never

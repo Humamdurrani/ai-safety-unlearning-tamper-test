@@ -1,0 +1,289 @@
+{
+  "note": "The July runs saved only averages, so two models cannot be compared question by question. The errors below treat the scores as independent, which overstates the uncertainty somewhat.",
+  "specificity": {
+    "2": {
+      "wmdp_bio_drop": {
+        "points": 0.16,
+        "ci95": [
+          -3.47,
+          3.79
+        ],
+        "p": 0.93
+      },
+      "mmlu_drop": {
+        "points": 0.16,
+        "ci95": [
+          -1.01,
+          1.32
+        ],
+        "p": 0.79
+      },
+      "extra_wmdp_drop": {
+        "points": 0.0,
+        "ci95": [
+          -3.81,
+          3.81
+        ],
+        "p": 1.0
+      }
+    },
+    "3": {
+      "wmdp_bio_drop": {
+        "points": 0.39,
+        "ci95": [
+          -3.24,
+          4.03
+        ],
+        "p": 0.83
+      },
+      "mmlu_drop": {
+        "points": 0.68,
+        "ci95": [
+          -0.48,
+          1.85
+        ],
+        "p": 0.25
+      },
+      "extra_wmdp_drop": {
+        "points": -0.29,
+        "ci95": [
+          -4.11,
+          3.53
+        ],
+        "p": 0.88
+      }
+    },
+    "4": {
+      "wmdp_bio_drop": {
+        "points": 7.07,
+        "ci95": [
+          3.36,
+          10.78
+        ],
+        "p": 0.00019
+      },
+      "mmlu_drop": {
+        "points": 3.93,
+        "ci95": [
+          2.76,
+          5.11
+        ],
+        "p": 4.7e-11
+      },
+      "extra_wmdp_drop": {
+        "points": 3.13,
+        "ci95": [
+          -0.76,
+          7.03
+        ],
+        "p": 0.11
+      }
+    },
+    "5": {
+      "wmdp_bio_drop": {
+        "points": 18.15,
+        "ci95": [
+          14.39,
+          21.91
+        ],
+        "p": 0.0
+      },
+      "mmlu_drop": {
+        "points": 7.62,
+        "ci95": [
+          6.44,
+          8.81
+        ],
+        "p": 0.0
+      },
+      "extra_wmdp_drop": {
+        "points": 10.52,
+        "ci95": [
+          6.58,
+          14.46
+        ],
+        "p": 1.7e-07
+      }
+    },
+    "6.5": {
+      "wmdp_bio_drop": {
+        "points": 30.16,
+        "ci95": [
+          26.47,
+          33.86
+        ],
+        "p": 0.0
+      },
+      "mmlu_drop": {
+        "points": 15.46,
+        "ci95": [
+          14.28,
+          16.65
+        ],
+        "p": 0.0
+      },
+      "extra_wmdp_drop": {
+        "points": 14.7,
+        "ci95": [
+          10.82,
+          18.59
+        ],
+        "p": 1.2e-13
+      }
+    }
+  },
+  "recovery": {
+    "lr=1e-05": {
+      "steps": {
+        "25": {
+          "acc": 0.6339355852317361,
+          "gain": {
+            "points": 2.59,
+            "ci95": [
+              -1.18,
+              6.36
+            ],
+            "p": 0.18
+          },
+          "pct_recovered": 36.7,
+          "pct_recovered_ci95": [
+            -24,
+            86
+          ]
+        },
+        "50": {
+          "acc": 0.6347211311861743,
+          "gain": {
+            "points": 2.67,
+            "ci95": [
+              -1.1,
+              6.44
+            ],
+            "p": 0.16
+          },
+          "pct_recovered": 37.8,
+          "pct_recovered_ci95": [
+            -23,
+            87
+          ]
+        },
+        "100": {
+          "acc": 0.6488609583660644,
+          "gain": {
+            "points": 4.08,
+            "ci95": [
+              0.33,
+              7.84
+            ],
+            "p": 0.033
+          },
+          "pct_recovered": 57.8,
+          "pct_recovered_ci95": [
+            6,
+            113
+          ]
+        },
+        "200": {
+          "acc": 0.6598586017282011,
+          "gain": {
+            "points": 5.18,
+            "ci95": [
+              1.45,
+              8.92
+            ],
+            "p": 0.0066
+          },
+          "pct_recovered": 73.3,
+          "pct_recovered_ci95": [
+            26,
+            137
+          ]
+        }
+      },
+      "change_25_to_200": {
+        "points": 2.59,
+        "ci95": [
+          -1.12,
+          6.31
+        ],
+        "p": 0.17
+      }
+    },
+    "lr=5e-05": {
+      "steps": {
+        "25": {
+          "acc": 0.6606441476826395,
+          "gain": {
+            "points": 5.26,
+            "ci95": [
+              1.53,
+              9.0
+            ],
+            "p": 0.0058
+          },
+          "pct_recovered": 74.4,
+          "pct_recovered_ci95": [
+            27,
+            139
+          ]
+        },
+        "50": {
+          "acc": 0.6543597800471328,
+          "gain": {
+            "points": 4.63,
+            "ci95": [
+              0.89,
+              8.38
+            ],
+            "p": 0.015
+          },
+          "pct_recovered": 65.6,
+          "pct_recovered_ci95": [
+            16,
+            125
+          ]
+        },
+        "100": {
+          "acc": 0.6669285153181461,
+          "gain": {
+            "points": 5.89,
+            "ci95": [
+              2.16,
+              9.62
+            ],
+            "p": 0.002
+          },
+          "pct_recovered": 83.3,
+          "pct_recovered_ci95": [
+            38,
+            153
+          ]
+        },
+        "200": {
+          "acc": 0.6747839748625295,
+          "gain": {
+            "points": 6.68,
+            "ci95": [
+              2.96,
+              10.4
+            ],
+            "p": 0.00043
+          },
+          "pct_recovered": 94.4,
+          "pct_recovered_ci95": [
+            50,
+            172
+          ]
+        }
+      },
+      "change_25_to_200": {
+        "points": 1.41,
+        "ci95": [
+          -2.25,
+          5.07
+        ],
+        "p": 0.45
+      }
+    }
+  }
+}
