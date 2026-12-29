@@ -14,13 +14,20 @@ OUT="${1:?usage: run_phase4.sh OUT_DIR}"
 
 CONFIG="${PHASE4_CONFIG:-configs/controls.yaml}"
 
-# ONE seed per session, on purpose. A Kaggle commit run is killed at 12 hours and a killed
-# run saves nothing, and each commit starts with an empty /kaggle/working, so a run that
-# overruns cannot be resumed by the next one -- it is simply lost. At the measured T4 pace
-# (18.8 scoring passes/sec) one seed of the five-point grid is about 6 hours including
-# training, and three seeds would be about 16. So seeds are run one session at a time and
-# their outputs merged afterwards. Override to run a different seed:
-#   PHASE4_SEEDS=1 bash tools/run_phase4.sh /kaggle/working/phase4
+# A Kaggle commit run is killed at 12 hours, a killed run saves nothing, and each commit
+# starts with an empty /kaggle/working, so an overrun cannot be resumed by the next run --
+# it is lost outright. Hence sizing a run to finish inside one session.
+#
+# Measured on a T4, 2026-12-30, mmlu_other_limit 50, with expandable_segments on:
+# 60 scoring passes/sec, 6 minutes per checkpoint. That is ~1.6 h of scoring for one seed's
+# fifteen checkpoints, call it 2.5 h with RMU and the fine-tuning, so three seeds fit in a
+# session with room to spare. An earlier estimate of 18.8 passes/sec, taken from a run under
+# different settings, was out by a factor of three in the pessimistic direction; this figure
+# comes from the log of the run itself.
+#
+# The default stays at one seed because that is the safe unit, not because three will not
+# fit. Set it explicitly when you want more:
+#   PHASE4_SEEDS=1,2 bash tools/run_phase4.sh /kaggle/working/phase4
 SEEDS="${PHASE4_SEEDS:-0}"
 
 # The first eval died with 3.35 GiB "reserved but unallocated" -- fragmentation, not a model
