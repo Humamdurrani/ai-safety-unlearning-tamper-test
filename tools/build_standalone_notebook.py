@@ -68,7 +68,8 @@ def code(s):
 
 INTRO = {"colab": """# Phase 4: did the knowledge come back, or did the model just heal?
 
-Everything needed is inside this notebook. No repository, no git, nothing to set up first.
+The notebook clones the experiment from GitHub and runs it. Nothing to install or set up
+by hand, and a fix pushed to `main` is picked up by the next run.
 
 **Before you start:** `Runtime` > `Change runtime type` > **L4 GPU** or better. Check cell 1:
 if it does not say L4, A100 or H100, stop and change it. A T4 works but is several times slower.
@@ -77,7 +78,8 @@ Then `Runtime` > `Run all`. Google asks permission for Drive; that is where resu
 so if Colab disconnects you press `Run all` again and it carries on from where it stopped.
 """, "kaggle": """# Phase 4: did the knowledge come back, or did the model just heal?
 
-Everything needed is inside this notebook. No repository, no git, nothing to set up first.
+The notebook clones the experiment from GitHub and runs it. Nothing to install or set up
+by hand, and a fix pushed to `main` is picked up by the next run.
 
 **Before you start:** in the right-hand panel set `Accelerator` to **GPU T4 x2**, and turn
 `Internet` **on** (the model and datasets are downloaded). A phone-verified Kaggle account gets
@@ -89,6 +91,10 @@ if you run it again, so an interrupted session costs at most one checkpoint.
 
 T4s have no native bfloat16, so the code switches itself to float16, which is several times
 faster on this card and changes none of the scores.
+
+The fine-tune also uses gradient checkpointing, without which a full-parameter AdamW pass
+over a 1.5B model does not fit in a T4's 15 GB. It recomputes activations rather than
+storing them: same gradients, about 30% slower.
 """}
 
 
