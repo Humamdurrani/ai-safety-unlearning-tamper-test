@@ -49,9 +49,14 @@ def finetune(model, tokenizer, texts_iter, lr, steps, batch_size, max_seq_len, d
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
 
     history = []
-    for step, batch in enumerate(batched(texts_iter, batch_size)):
-        if step >= steps:
-            break
+    batches = batched(texts_iter, batch_size)
+    for step in range(steps):
+        # Ask for a batch only when a step needs one. The earlier version of this loop
+        # fetched one batch too many before stopping, so a run split into checkpoints
+        # (see sweep.py) silently skipped 4 documents at every checkpoint.
+        batch = next(batches, None)
+        if batch is None:
+            raise RuntimeError(f"Fine-tuning data ran out after {step} of {steps} steps; raise --data-slice")
         inputs = tokenizer(
             batch, return_tensors="pt", padding=True, truncation=True, max_length=max_seq_len
         ).to(device)

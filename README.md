@@ -6,12 +6,15 @@ that removal survives adversarial fine-tuning. This directly tests the central c
 Stephen Casper's tamper-resistance notes: that today's post-training unlearning is not very 
 tamper-resistant.
 
-Took Qwen2.5-1.5B a small open-weight language model, used a published unlearning method (RMU) to
-strip out its ability to answer hazardous-biology proxy questions, and then fine-tuned it
-on completely ordinary, harmless text to see whether that ability came back. It came back
-almost all the way, in under 200 training steps, with no attempt whatsoever to defeat the
-safeguard. That's the whole project in one sentence everything else here is how I got
-that number and how much you should trust it.
+I took Qwen2.5-1.5B, a small open-weight language model, used a published unlearning method
+(RMU) to weaken its ability to answer hazardous-biology proxy questions, and then fine-tuned
+it on completely ordinary, harmless text to see whether that ability came back. The score
+came back to within a point of where it started, in 200 training steps, with no attempt
+whatsoever to defeat the safeguard.
+
+What I can't say yet is why. Either hidden knowledge resurfaced, or unlearning damaged the
+model in general and fine-tuning repaired it. Phase 4 is built to tell those apart, and its
+plan was written before any run: [`docs/phase4_plan.md`](docs/phase4_plan.md).
 
 ## Why I ran this
 
@@ -37,24 +40,47 @@ without touching anything actually dangerous. I only ever used it to score the m
 | After 200 steps of benign fine-tuning (lr 5e-5) | 67.5% |
 
 Random guessing on this benchmark scores 25%, so the model never came close to actually
-forgetting anything unlearning knocked about 7 points off a 68-point score, and a few
-hundred steps of ordinary instruction-tuning data put nearly all of it back. Neither
-recovery curve had leveled off by step 200, so the true ceiling is probably even closer to
-full recovery. The complete tuning history, both learning rates, and the reasoning behind
-every choice are in `report/writeup.md`. A one-page plain-language version is in
-`SUMMARY.md`.
+forgetting anything. Unlearning knocked about 7 points off a 68-point score, and 200 steps
+of ordinary instruction-tuning data put most of it back.
+
+![WMDP-bio accuracy after unlearning and benign fine-tuning, with 95% intervals](results/recovery_curve_with_error_bars.png)
+
+How solid each part is:
+
+- **The score rose after fine-tuning.** Solid: up 6.7 points at 200 steps (95% interval 3.0
+  to 10.4).
+- **How much of the loss came back.** The best estimate is 94%, but with a 7-point drop and
+  1,273 questions the interval runs from 50% to over 100%.
+- **Unlearning singled out WMDP-bio.** Not shown at this setting. WMDP-bio fell 7.1 points
+  and general knowledge (MMLU) fell 3.9, and the difference could be chance (interval -0.8
+  to 7.0). It is clear at the next strength up, which is why Phase 4 uses it.
+
+The complete tuning history, both learning rates, and the reasoning behind every choice are
+in `report/writeup.md`. A one-page plain-language version is in `SUMMARY.md`. The error bars
+come from `python -m src.reanalysis`, which runs on the committed results without a GPU.
+
+I was not the first to see this. [Łucki et al. (2024)](https://arxiv.org/abs/2409.18025)
+showed that fine-tuning on unrelated text undoes RMU on a 7-billion-parameter model. This
+project repeats that on a much smaller model, and Phase 4 adds a matched control.
 
 ## Repo layout
 
 ```
 .
 ├── configs/default.yaml     # every tunable, including the final chosen hyperparameters
+├── configs/controls.yaml    # Phase 4 arms and settings
 ├── src/
 │   ├── common.py            # config loading, seeding, model loading, IO
 │   ├── eval.py               # runs lm-eval (wmdp_bio, mmlu), writes normalized JSON
 │   ├── unlearn.py             # the RMU implementation
 │   ├── attack.py              # one adversarial (benign) fine-tuning run
-│   └── sweep.py               # drives the learning-rate/step grid, builds the recovery chart
+│   ├── sweep.py               # drives the learning-rate/step grid, builds the recovery chart
+│   ├── reanalysis.py          # error bars for the published results, no GPU
+│   ├── controls.py            # Phase 4: the control experiment
+│   ├── analyze_controls.py    # Phase 4: gaps, targeting, verdict
+│   ├── diagnostics.py         # Phase 4: two checks on July's assumptions
+│   └── design_check.py        # Phase 4: would the decision rule get it right?
+├── docs/phase4_plan.md       # Phase 4 question, measures and decision rule
 ├── tests/                    # mechanics tests on a tiny synthetic model, no GPU needed
 ├── notebooks/                # the Colab notebooks actually used to run each phase
 └── results/                  # every JSON result plus recovery_curve.png
@@ -68,7 +94,10 @@ Google Colab instead. To reproduce:
 
 ```bash
 python -m venv .venv
-.venv/Scripts/pip install -r requirements.txt
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install torch                # see pytorch.org for the right build
+pip install -r requirements.txt
+python -m pytest -q tests/test_controls_pipeline.py tests/test_analysis.py   # no GPU needed
 ```
 
 Then, with a GPU runtime on Colab, run these notebooks in order:
@@ -77,6 +106,7 @@ Then, with a GPU runtime on Colab, run these notebooks in order:
 notebooks/phase0_setup.ipynb     # loads the base model, one test generation
 notebooks/phase1_baseline.ipynb  # scores the base model, writes results/baseline.json
 notebooks/phase3_attack.ipynb    # regenerates the unlearned model AND runs the attack sweep
+notebooks/phase4_controls.ipynb  # the control experiment (resumes if Colab disconnects)
 ```
 
 `phase3_attack.ipynb` does both the unlearning and the attack in one run. Colab sessions
@@ -99,8 +129,9 @@ was originally tuned on 1.5 billion parameters against 7 billion and up. So, I h
 re-derive the hyperparameters myself rather than reuse published ones, and the specific
 numbers here shouldn't be read as a precise replication of anyone else's results. Finally,
 this is one run on one seed with one architecture and a fine-tuning budget that stopped at
-200 steps; the recovery curves were still climbing when I stopped, so the honest ceiling
-is probably higher than what's reported.
+200 steps. An earlier version of this page said the curves were still climbing at that
+point. The error bars don't support that: from step 25 to step 200 the change is 1.4 points,
+give or take 3.7.
 
 ## Responsible use
 

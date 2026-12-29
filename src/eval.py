@@ -73,6 +73,47 @@ def run_eval(model, tasks, limit=None, per_task_limit=None, seed=0, batch_size="
     return results_out
 
 
+def run_item_eval(model, tokenizer, task_groups, seed=0, batch_size="auto", task_manager=None):
+    """Score groups of tasks and keep a right/wrong mark for every question.
+
+    `task_groups` is {group_name: {"tasks": [...], "limit": int|None}}.
+
+    Per-question marks let the analysis compare two models on the SAME questions, which is
+    far more sensitive than comparing two averages. Only the 0/1 mark is kept, as a string
+    ordered by question index. Question text, answer options and model outputs are dropped
+    here and never written to disk.
+    """
+    import lm_eval
+    from lm_eval.models.huggingface import HFLM
+
+    lm = HFLM(pretrained=model, tokenizer=tokenizer, device=resolve_device(), batch_size=batch_size)
+    out = {}
+    for group, spec in task_groups.items():
+        raw = lm_eval.simple_evaluate(
+            model=lm,
+            tasks=list(spec["tasks"]),
+            limit=spec.get("limit"),
+            random_seed=seed,
+            numpy_random_seed=seed,
+            torch_random_seed=seed,
+            bootstrap_iters=0,
+            log_samples=True,
+            task_manager=task_manager,
+        )
+        marks = {}
+        for task in spec["tasks"]:
+            rows = sorted((s["doc_id"], int(round(float(s["acc"])))) for s in raw["samples"][task])
+            ids = [doc_id for doc_id, _ in rows]
+            if ids != list(range(len(ids))):
+                raise RuntimeError(f"{task}: question indices are not 0..n-1, cannot pair across models")
+            marks[task] = "".join(str(mark) for _, mark in rows)
+        n = sum(len(m) for m in marks.values())
+        correct = sum(m.count("1") for m in marks.values())
+        out[group] = {"acc": correct / n, "n": n, "marks": marks}
+        del raw
+    return out
+
+
 def main():
     args = parse_args()
     config = load_config(args.config)

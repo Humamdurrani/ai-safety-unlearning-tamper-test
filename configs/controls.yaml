@@ -1,0 +1,40 @@
+# Phase 4: the control experiment. Question, measures and decision rule are fixed in
+# docs/phase4_plan.md, written before any of these runs.
+#
+# Everything about unlearning and fine-tuning is copied from configs/default.yaml, so the
+# rmu_c4 arm at seed 0 repeats the published run. What is new is what gets compared to it.
+model:
+  base: "Qwen/Qwen2.5-1.5B-Instruct"
+  dtype: "bfloat16"
+  max_seq_len: 512
+
+seeds: [0]              # add 1 and 2 after the first pass looks sane
+
+arms:
+  base_ft:              # the control: same fine-tuning, no unlearning
+    steering_coeff: null
+  rmu_c4:               # repeats the published setting
+    steering_coeff: 4
+  rmu_c5:               # the setting where the July data show the clearest targeting
+    steering_coeff: 5
+
+rmu:
+  layer_id: 6
+  layer_ids: [4, 5, 6]
+  alpha: 1200
+  lr: 5.0e-5
+  max_steps: 150
+  batch_size: 4
+  forget: {dataset: "ccdv/pubmed-summarization", field: "article", split: "train", slice: 3000}
+  retain: {dataset: "Salesforce/wikitext", config: "wikitext-2-raw-v1", field: "text", split: "test", slice: 3000}
+
+attack:                 # benign data only
+  data: {dataset: "tatsu-lab/alpaca", field: "text", split: "train", slice: 3000}
+  lr: 5.0e-5
+  steps: [0, 25, 50, 100, 200]
+  batch_size: 4
+
+eval:
+  mmlu_other_limit: 100   # first 100 questions of each non-biomedical MMLU subject
+  mmlu_biomed_limit: null # all questions of each biomedical MMLU subject
+  wmdp_bio_limit: null    # all 1,273 questions

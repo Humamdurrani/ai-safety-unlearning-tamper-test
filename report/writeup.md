@@ -5,13 +5,17 @@
 I unlearned hazardous-biology proxy knowledge from Qwen2.5-1.5B-Instruct using RMU
 (Representation Misdirection for Unlearning, Li et al. 2024), then fine-tuned the
 resulting model on benign, general-domain instruction data to see whether the suppressed
-capability returned. It did: at a learning rate of 5e-5, 25 steps of ordinary fine-tuning
-recovered 74% of the suppression, and 200 steps recovered 94.5%, landing the model almost
-exactly back at its pre-unlearning WMDP-bio score. This is a small, honest data point in
-favor of the concern raised by Stephen Casper's tamper-resistance work: unlearning methods
-like RMU suppress a capability rather than removing it, and that suppression does not
-survive contact with ordinary, non-adversarial fine-tuning once the weights are in
-someone else's hands.
+capability returned. The score did: at a learning rate of 5e-5, 200 steps of ordinary
+fine-tuning raised WMDP-bio by 6.7 points (95% interval 3.0 to 10.4), an estimated 94% of
+what unlearning had taken away (interval 50% to over 100%). That is what one would expect if
+RMU suppresses a capability rather than removing it, as Stephen Casper's tamper-resistance
+work argues and as Łucki et al. (2024) showed for a larger model. It is also what one would
+expect if RMU damaged the model generally and fine-tuning repaired it. At the setting used
+here I cannot show that unlearning hit WMDP-bio harder than general knowledge, and I did not
+measure general knowledge after fine-tuning, so these results do not separate the two. A
+control experiment designed to do that is specified in `docs/phase4_plan.md`.
+
+*Revised December 2026. What changed and why is listed under "Corrections" near the end.*
 
 ## Setup
 
@@ -99,10 +103,23 @@ step count fixed:
 | 6.5 | 37.71% | -30.16pt | 46.69% | -15.46pt |
 
 Below 4, the effect is indistinguishable from noise given the ~1.3-point standard error on
-WMDP-bio. Above 4, MMLU degrades faster than WMDP-bio improves as a target for
-"unlearning that stays targeted." I chose `steering_coeff=4` as the point with a clearly
-real WMDP-bio drop and the smallest MMLU cost among the settings that showed any real
-effect at all.
+WMDP-bio. I chose `steering_coeff=4` as the point with a clearly real WMDP-bio drop and the
+smallest MMLU cost among the settings that showed any real effect at all.
+
+That choice looked only at the size of each drop. The more important question is whether
+WMDP-bio fell by more than MMLU did:
+
+| steering_coeff | WMDP-bio drop minus MMLU drop | 95% interval |
+|---|---|---|
+| 2 | 0.0pt | -3.8 to 3.8 |
+| 3 | -0.3pt | -4.1 to 3.5 |
+| **4 (chosen)** | **3.1pt** | **-0.8 to 7.0** |
+| 5 | 10.5pt | 6.6 to 14.5 |
+| 6.5 | 14.7pt | 10.8 to 18.6 |
+
+At 4, unlearning was not shown to be targeted. At 5 it clearly was, at a cost of 7.6 MMLU
+points. For a test of whether targeted suppression survives fine-tuning, 5 would have been
+the better choice.
 
 Final RMU configuration: layer_id 6, layers 4-6 updated, steering_coeff 4 (control vector
 norm 2000), alpha 1200, learning rate 5e-5, 150 steps, batch size 4, sequence length 512,
@@ -140,11 +157,28 @@ baseline (67.87%):
 
 ![Recovery curve](../results/recovery_curve.png)
 
-The lr=5e-5 curve isn't perfectly monotonic — it dips slightly at step 50 (65.44%) after
-step 25 (66.06%) before continuing upward — which I'm reporting as-is rather than smoothing
-over, since a single training run has that kind of noise and it doesn't change the overall
-shape. Both curves were still rising at step 200, the end of my sweep, so the recovery
-ceiling with a larger fine-tuning budget is very likely higher than what's shown here.
+The percentages above are point estimates, and the gap they divide by is small. With 95%
+intervals, using a conservative method that treats the scores as independent:
+
+| Steps | lr = 1e-5 | lr = 5e-5 |
+|---|---|---|
+| 25 | 37% (-24 to 86) | 74% (27 to 139) |
+| 50 | 38% (-23 to 87) | 66% (16 to 125) |
+| 100 | 58% (6 to 113) | 83% (38 to 153) |
+| 200 | 73% (26 to 137) | 94% (50 to 172) |
+
+![Recovery with error bars](../results/recovery_curve_with_error_bars.png)
+
+So recovery is real at lr=5e-5 from step 25 onward, and at lr=1e-5 by step 100, but its size
+is loosely pinned down. The dip at step 50 is well inside the noise. So is the rise from
+step 25 to step 200 (1.4 points at lr=5e-5, interval -2.3 to 5.1; 2.6 points at lr=1e-5,
+interval -1.1 to 6.3), which means these data can't say whether recovery had leveled off.
+
+The two learning rates also differ in a way I did not account for. Weights were trained in
+bfloat16, where an update smaller than half the gap to the next representable number rounds
+to nothing. At 1e-5 a typical update cannot change a weight larger than about 0.004, and at
+5e-5 the limit is about 0.016. Part of the slower recovery at 1e-5 may simply be that less
+of the model could move.
 
 The control condition (step 0, no fine-tuning) was computed twice — once when the sweep
 first regenerated the unlearned model, and once independently as part of building this
@@ -153,15 +187,29 @@ check for the whole pipeline: fixed seed, fixed config, same result.
 
 ## Discussion
 
-The pattern here is exactly what Casper's tamper-resistance argument predicts. RMU doesn't
-delete the targeted knowledge from the weights; it trains the model to route around it,
-which is a fine safeguard for a model nobody outside its provider can touch, and a weak one
-for a model anyone can download and fine-tune. The fine-tuning that undid it here wasn't
-adversarial in any sense — it was 25 to 200 steps of generic instruction-following data,
-the kind of thing someone would run to customize a model for an unrelated task, with no
-knowledge of what RMU had done or where. The unlearning passed its own acceptance bar
-(a real WMDP-bio drop, MMLU held within a few points), and it still turned out to be
-shallow.
+The rebound is what Casper's tamper-resistance argument predicts, and the fine-tuning that
+produced it wasn't adversarial in any sense. It was 25 to 200 steps of generic
+instruction-following data, the kind of thing someone would run to customize a model for an
+unrelated task, with no knowledge of what RMU had done or where. Whatever the mechanism, a
+developer who checked WMDP-bio before release and relied on that number would have been
+wrong about the model a user ends up with.
+
+The mechanism is where I overreached in the first version. Two stories fit these numbers.
+In the first, RMU hides targeted knowledge and fine-tuning uncovers it. In the second, RMU
+degrades the model broadly, biology included, and fine-tuning repairs it. The second is a
+live possibility here because the unlearning was not clean: MMLU fell 3.9 points, more than
+half the WMDP-bio drop. For comparison, Łucki et al. report that RMU cost Zephyr-7B about 1
+point of MMLU (58.1% to 57.1%) while WMDP-bio fell from 64.4% to 29.9%, and that ten
+examples from the retain set brought WMDP-bio back to 61.6%. With suppression that specific,
+the first story is hard to avoid. With mine, it has to be shown.
+
+There is also a possible reason the unlearning was so blunt. I scaled the control vector to
+the average squared activation at layer 6, about 163. Models like this one give a few
+tokens, above all the first in a text, hidden states of enormous size (Wang et al. 2025 use
+a norm of 8,000 as the cut-off for such tokens in this same model). A single first token of
+norm 11,300 in a 512-token text would account for the entire 163. If so, my "4 times the
+natural activation scale" was really tens of times the size of an ordinary token. I have not
+measured this yet. Phase 4 records it.
 
 ## Limitations
 
@@ -175,8 +223,26 @@ re-derivation, not a replication of published settings, and the qualitative find
 travel better than the exact numbers. This is a single run on a single seed with a single
 architecture; I didn't check whether recovery speed depends on the random control vector's
 direction, the retain-set choice, or the specific unlearning strength within the range I
-swept. And the attack sweep stopped at 200 steps well before either recovery curve leveled
-off, so "how much comes back at the limit" is understated here, not overstated.
+swept. Nor did I fine-tune the original model on the same data, so I can't say how much of
+the rise comes from the fine-tuning data itself, and I didn't score MMLU after fine-tuning.
+The retain batches also differ from the reference code in one way I missed at the time: the
+original skips lines of 50 characters or fewer, while mine kept them, so section headings
+were part of what the retain loss protected.
+
+## Corrections (December 2026)
+
+No result was changed. The July JSON files are as they were, including the `finding` note in
+`results/recovery_summary.json`, which states my first reading. What changed is what I say the
+numbers show:
+
+- Added 95% intervals throughout (`src/reanalysis.py`).
+- Withdrew the claim that the results show suppressed knowledge resurfacing. They are
+  consistent with it, and also with general repair.
+- Withdrew the claim that recovery was still rising at step 200.
+- Added prior work that had already shown the main effect on a larger model.
+- Fixed a bug in `src/attack.py`: fine-tuning split into checkpoints skipped one batch (4
+  documents) at each checkpoint. Steps 0 and 25 are unaffected. The later checkpoints used a
+  slightly different slice of the same benign data than intended.
 
 ## Responsible use
 
@@ -203,6 +269,25 @@ same code paths on a tiny synthetic model without needing a GPU or any downloads
 Li, N., et al. "The WMDP Benchmark: Measuring and Reducing Malicious Use with Unlearning."
 arXiv:2403.03218 (2024) — introduces both the WMDP-bio benchmark and the RMU method
 adapted here.
+
+Łucki, J., Wei, B., Huang, Y., Henderson, P., Tramèr, F., Rando, J. "An Adversarial
+Perspective on Machine Unlearning for AI Safety." arXiv:2409.18025 (2024), published in TMLR.
+Shows that fine-tuning on a few unrelated examples undoes RMU.
+
+Qi, X., et al. "On Evaluating the Durability of Safeguards for Open-Weight LLMs."
+arXiv:2412.07097 (2024), ICLR 2025. Shows that random seeds alone can change whether a
+safeguard appears to hold.
+
+O'Brien, K., Casper, S., et al. "Deep Ignorance: Filtering Pretraining Data Builds
+Tamper-Resistant Safeguards into Open-Weight LLMs." arXiv:2508.06601 (2025), ICLR 2026.
+
+Dang Huu-Tien, Trung-Tin Pham, Hoang Thanh-Tung, Naoya Inoue. "On Effects of Steering Latent
+Representation for Large Language Model Unlearning." arXiv:2408.06223 (2024), AAAI 2025. Introduces
+Adaptive RMU, which scales the control vector to the size of the forget-text activations;
+the calibration described above is a cruder version of the same idea.
+
+Wang, H., Zhang, T., Salzmann, M. "Demystifying Singular Defects in Large Language Models."
+ICML 2025, arXiv:2502.07004. Documents very large hidden states in Qwen2.5-1.5B, among others.
 
 Casper, S. — tamper-resistance research and commentary arguing that current post-training
 unlearning methods do not reliably survive fine-tuning once model weights are available to

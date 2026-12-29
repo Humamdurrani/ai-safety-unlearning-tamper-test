@@ -8,6 +8,11 @@ the same result at each checkpoint as an independent from-scratch run would (det
 given the fixed seed and data order), but costs 3 model loads total (1 control + one per lr)
 instead of 10.
 
+Note on the published July 2026 numbers: they were produced before a fix to
+src/attack.py::finetune, which used to drop one batch (4 documents) at each checkpoint
+boundary. Steps 0 and 25 are unaffected; the 50/100/200 checkpoints saw a slightly
+different slice of the same benign data than a from-scratch run would have.
+
 Usage:
     python -m src.sweep --config configs/default.yaml
 """
