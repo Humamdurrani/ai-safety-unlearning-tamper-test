@@ -154,7 +154,9 @@ work called out.
 Every finished checkpoint is written out and skipped if this runs again, seeds are the outer
 loop, and the arms are ordered so that a run cut short still answers the question. The first
 checkpoint tells you the pace."""),
-        code("!python -m src.controls --config configs/controls.yaml --out-dir {OUT} --seeds 0,1,2"),
+        code("""# The grid, the seeds and the config live in tools/run_phase4.sh in the repository,
+# so changing them is a push rather than a re-import of this notebook.
+!bash tools/run_phase4.sh {OUT}"""),
         md("## 7. The answer"),
         code("""!python -m src.analyze_controls --in-dir {OUT} --out-dir {OUT}
 from IPython.display import Image, display
