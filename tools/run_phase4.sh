@@ -33,6 +33,22 @@ echo "out    : $OUT"
 echo "code   : $(git rev-parse --short HEAD 2>/dev/null || echo 'not a checkout')"
 echo
 
-# Finished checkpoints are skipped, so re-running this after an interruption
-# carries on from where it stopped.
+# The boundary calibration goes first. It takes minutes against the grid's hours, it needs
+# the same GPU, and a Kaggle queue slot is the scarce thing -- waiting for a second slot to
+# run a five-minute job wastes more time than the job takes. It must never cost us the grid,
+# so a failure here is reported and stepped over rather than aborting the run.
+if [ "${PHASE4_SKIP_CALIBRATION:-0}" != "1" ]; then
+    echo "=== boundary calibration ==="
+    if bash tools/run_calibration.sh "$OUT/boundary"; then
+        echo "=== calibration done ==="
+    else
+        echo "!!! calibration failed (exit $?); carrying on to the grid" >&2
+    fi
+    echo
+fi
+
+echo "=== phase 4 grid ==="
+# Finished checkpoints are skipped, so re-running this within a session carries on from
+# where it stopped. Across sessions it cannot: each Kaggle commit starts with an empty
+# /kaggle/working, which is why a run is sized to finish inside one.
 python -m src.controls --config "$CONFIG" --out-dir "$OUT" --seeds "$SEEDS"
