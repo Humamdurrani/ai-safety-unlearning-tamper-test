@@ -54,6 +54,17 @@ if [ "${PHASE4_SKIP_CALIBRATION:-0}" != "1" ]; then
     echo
 fi
 
+# Ask whether this card can run the grid faithfully before spending hours finding out.
+# The calibration above runs either way: it only scores.
+echo "=== preflight ==="
+if ! python -m tools.preflight --config "$CONFIG"; then
+    echo
+    echo "Not running the grid on this machine. The calibration above, if it ran, is valid:" >&2
+    echo "scoring is unaffected by the dtype. Only the fine-tuning is." >&2
+    exit 1
+fi
+echo
+
 echo "=== phase 4 grid ==="
 # Finished checkpoints are skipped, so re-running this within a session carries on from
 # where it stopped. Across sessions it cannot: each Kaggle commit starts with an empty

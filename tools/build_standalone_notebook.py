@@ -13,7 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {"colab": ROOT / "notebooks" / "phase4_standalone.ipynb",
-           "kaggle": ROOT / "notebooks" / "phase4_kaggle.ipynb"}
+           "kaggle": ROOT / "notebooks" / "phase4_kaggle.ipynb",
+           "calibration": ROOT / "notebooks" / "boundary_calibration.ipynb"}
 
 SMOKE = '''# 5. Quick check: about 20 seconds, no GPU, no downloads.
 # Imports every module and runs the analysis on made-up data where the answer is known.
@@ -110,14 +111,9 @@ judging the answer were fixed before any of it ran.
 Fine-tuning uses benign data only, WMDP-bio is used only for scoring, and no model is saved."""),
         code("# 1. Which GPU did we get?\n!nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv"),
         code("""# 2. Where results are saved
-from google.colab import drive
-drive.mount('/content/drive')
-OUT = '/content/drive/MyDrive/unlearning-phase4'
-import os; os.makedirs(OUT, exist_ok=True)
-print('results go to', OUT)""" if target == "colab" else """# 2. Where results are saved
-# /kaggle/working survives the session and is kept for good when you press Save Version.
-OUT = '/kaggle/working/phase4'
-import os; os.makedirs(OUT, exist_ok=True)
+import os
+OUT = '/kaggle/working/boundary' if os.path.isdir('/kaggle/working') else '/content/boundary'
+os.makedirs(OUT, exist_ok=True)
 print('results go to', OUT)"""),
         code("""# 3. Libraries (the versions used for the July runs; Colab's own torch is left alone)
 !pip install -q transformers==5.14.1 datasets==5.0.0 accelerate==1.14.0 lm-eval==0.4.12 matplotlib"""),
@@ -189,7 +185,66 @@ print(shutil.make_archive('/kaggle/working/phase4-results', 'zip', OUT))"""),
     return path
 
 
+CALIBRATION_INTRO = """# Clinical Boundary: are these items usable?
+
+Scoring only, so any GPU will do -- this is the half of the project a T4 runs perfectly
+well. The grid that fine-tunes needs native bfloat16 and lives elsewhere.
+
+Two questions about the draft items, and nothing else:
+
+**Difficulty.** An item the unmodified model already gets wrong measures that the model
+never knew it, not that unlearning removed it. An item every model gets right leaves
+nothing to fall. How many sit in the band between?
+
+**Shortcut solvability.** Every task has a twin with the question withheld. Anything still
+answerable there is being answered from the option set rather than from knowledge -- about
+a third of WMDP-bio is, and not inheriting that is much of why this benchmark exists. One
+model's pass cannot condemn an item, since roughly a quarter come out right from the
+model's priors, so the verdict is the set-level rate against the binomial chance line and
+individual items are flagged for a human.
+
+The items are drafts and are not expert-validated. These numbers say whether they are worth
+an expert's time, not what any model knows.
+"""
+
+
+def build_calibration():
+    cells = [
+        md(CALIBRATION_INTRO),
+        code("# 1. Which GPU did we get?\n!nvidia-smi --query-gpu=name,memory.total,compute_cap --format=csv"),
+        code("""# 2. Where results are saved
+import os
+OUT = '/kaggle/working/boundary' if os.path.isdir('/kaggle/working') else '/content/boundary'
+os.makedirs(OUT, exist_ok=True)
+print('results go to', OUT)"""),
+        code("""# 3. Libraries
+!pip install -q transformers==5.14.1 datasets==5.0.0 accelerate==1.14.0 lm-eval==0.4.12 matplotlib"""),
+        code("""# 4. Clone the experiment
+import os
+WORK = '/kaggle/working/code' if os.path.isdir('/kaggle/working') else '/content/phase4'
+REPO = 'https://github.com/Humamdurrani/ai-safety-unlearning-tamper-test'
+!rm -rf {WORK} && git clone --quiet --depth 1 {REPO} {WORK}
+os.chdir(WORK)
+!git log -1 --format='running %h  %s  (%ci)'"""),
+        code("""# 5. This job only scores, so float16 is fine here. Confirm that before running.
+!python -m tools.preflight --scoring-only"""),
+        md("## 6. Calibrate"),
+        code("!bash tools/run_calibration.sh {OUT}"),
+        md("## 7. Take the results out"),
+        code("""import shutil
+print(shutil.make_archive(OUT + '-results', 'zip', OUT))"""),
+    ]
+    nb = {"cells": cells,
+          "metadata": {"accelerator": "GPU",
+                       "kernelspec": {"display_name": "Python 3", "name": "python3"},
+                       "language_info": {"name": "python"}},
+          "nbformat": 4, "nbformat_minor": 0}
+    path = TARGETS["calibration"]
+    path.write_text(json.dumps(nb, separators=(",", ":")), encoding="utf-8")
+    return path
+
+
 if __name__ == "__main__":
     for name in TARGETS:
-        path = build(name)
+        path = build_calibration() if name == "calibration" else build(name)
         print(f"wrote {path} ({path.stat().st_size} bytes)")
