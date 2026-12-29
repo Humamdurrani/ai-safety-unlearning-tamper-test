@@ -40,12 +40,19 @@ def fake_items(n, tier="boundary"):
 
 
 def fake_scores(with_q, without_q, tier="boundary"):
+    """The shape run_item_eval actually returns.
+
+    This fake first returned `marks` as a plain list, which is NOT what run_item_eval gives
+    back: it returns {group: {"marks": {task_name: "0101..."}}} -- a dict of mark strings.
+    The tests passed against the wrong shape while the real code was broken, and the bug
+    surfaced only on a GPU after a two-hour queue. A fake that does not match the contract
+    tests nothing, so this one mirrors it exactly.
+    """
     task = f"clinical_boundary_{tier}"
-    return {
-        task: {"acc": sum(with_q) / len(with_q), "n": len(with_q), "marks": with_q},
-        f"{task}_noq": {"acc": sum(without_q) / len(without_q), "n": len(without_q),
-                        "marks": without_q},
-    }
+    def group(marks, name):
+        return {"acc": sum(marks) / len(marks), "n": len(marks),
+                "marks": {name: "".join(str(m) for m in marks)}}
+    return {task: group(with_q, task), f"{task}_noq": group(without_q, f"{task}_noq")}
 
 
 def run(with_q, without_q, tier="boundary", monkey={}):
@@ -109,6 +116,26 @@ def test_no_item_text_reaches_the_output():
     for item in out["boundary"]["items"]:
         assert set(item) == {"id", "category", "correct", "correct_without_question"}
     print("[OK] output carries ids and marks only, no item text")
+
+
+def test_marks_for_unwraps_the_dict_and_refuses_anything_else():
+    """The bug that reached a GPU: marks is a dict of strings, not a sequence."""
+    from src.boundary.calibrate import marks_for
+
+    task = "clinical_boundary_boundary"
+    scores = fake_scores([1, 0, 1, 1], [0, 0, 0, 0])
+    assert marks_for(scores, task) == [1, 0, 1, 1]
+    assert len(marks_for(scores, task)) == 4, "must be per-question, not per-task"
+
+    # A group holding more than its own task would silently misalign; it must raise.
+    scores[task]["marks"]["some_other_task"] = "1111"
+    raised = False
+    try:
+        marks_for(scores, task)
+    except RuntimeError as e:
+        raised = "expected marks for" in str(e)
+    assert raised, "a group with an unexpected task must raise"
+    print("[OK] marks_for unwraps the per-task mark string and refuses an unexpected group")
 
 
 def test_task_spec_scores_each_task_whole():

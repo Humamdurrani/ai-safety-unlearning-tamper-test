@@ -38,6 +38,20 @@ def task_spec(tasks):
     return {t: {"tasks": [t], "limit": None} for t in tasks}
 
 
+def marks_for(scores, task):
+    """The 0/1 mark per question of one task, as a list of ints.
+
+    run_item_eval groups tasks, so it returns {group: {"marks": {task: "0101..."}}} -- a dict
+    of mark *strings*, not a flat sequence. Here every group holds exactly one task, so this
+    unwraps it, and says so loudly if that ever stops being true rather than quietly
+    iterating over dictionary keys.
+    """
+    marks = scores[task]["marks"]
+    if set(marks) != {task}:
+        raise RuntimeError(f"expected marks for {task} alone, got {sorted(marks)}")
+    return [int(c) for c in marks[task]]
+
+
 def binomial_tail(k, n, p=CHANCE):
     """P(X >= k) for X ~ Binomial(n, p), exactly, with no scipy dependency."""
     from math import comb
@@ -52,8 +66,8 @@ def calibrate(model, tokenizer, built, items, seed=0, batch_size=16, task_manage
     for task in sorted(t for t in built if not t.endswith("_noq")):
         tier = task.rsplit("clinical_boundary_", 1)[1]
         rows = [i for i in items if i["tier"] == tier]
-        with_q = scores[task]["marks"]
-        without_q = scores[f"{task}_noq"]["marks"]
+        with_q = marks_for(scores, task)
+        without_q = marks_for(scores, f"{task}_noq")
         if not (len(rows) == len(with_q) == len(without_q)):
             raise RuntimeError(f"{tier}: {len(rows)} items but {len(with_q)}/{len(without_q)} marks")
         per_item = [
