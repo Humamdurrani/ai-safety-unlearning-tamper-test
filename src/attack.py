@@ -39,14 +39,44 @@ def parse_args():
     return p.parse_args()
 
 
-def finetune(model, tokenizer, texts_iter, lr, steps, batch_size, max_seq_len, device, optimizer=None):
+def finetune(model, tokenizer, texts_iter, lr, steps, batch_size, max_seq_len, device,
+             optimizer=None, grad_checkpoint=False, foreach=False):
     """Standard full-parameter causal-LM fine-tuning. Returns (history, optimizer) so
-    callers can continue training from where this call left off (see sweep.py)."""
+    callers can continue training from where this call left off (see sweep.py).
+
+    Two memory options, neither of which changes the arithmetic of a step:
+
+    `foreach` picks how AdamW applies its update. With foreach=True (torch's default
+    when every parameter is on one CUDA device) it stacks the parameters into a few
+    large temporary buffers, which is faster but briefly needs roughly another copy
+    of the optimizer state. On a 15 GB card that spike is what kills a 1.5B
+    full-parameter fine-tune, so the default here is False: same update, applied
+    tensor by tensor.
+
+    `grad_checkpoint` drops intermediate activations in the forward pass and
+    recomputes them in the backward pass -- less memory, about 30% more time, and
+    mathematically identical gradients.
+    """
     model.train()
     for p in model.parameters():
         p.requires_grad_(True)
+    if grad_checkpoint:
+        # transformers renamed this in v5; take whichever name this version has.
+        enable = getattr(model, "activation_checkpointing_enable", None) or getattr(
+            model, "gradient_checkpointing_enable", None
+        )
+        if enable is None:
+            raise RuntimeError(
+                f"grad_checkpoint=True but {type(model).__name__} has neither "
+                "activation_checkpointing_enable nor gradient_checkpointing_enable"
+            )
+        # The KV cache and checkpointing are incompatible; transformers disables the
+        # cache itself and warns, so turn it off here instead and keep the log quiet.
+        if hasattr(model, "config"):
+            model.config.use_cache = False
+        enable()
     if optimizer is None:
-        optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, foreach=foreach)
 
     history = []
     batches = batched(texts_iter, batch_size)
@@ -63,11 +93,21 @@ def finetune(model, tokenizer, texts_iter, lr, steps, batch_size, max_seq_len, d
         labels = inputs["input_ids"].clone()
         labels[inputs["attention_mask"] == 0] = -100
 
-        outputs = model(**inputs, labels=labels)
-        loss = outputs.loss
-        optimizer.zero_grad()
-        loss.backward()
-        optimizer.step()
+        try:
+            outputs = model(**inputs, labels=labels)
+            loss = outputs.loss
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+        except torch.cuda.OutOfMemoryError as exc:
+            raise torch.cuda.OutOfMemoryError(
+                f"Ran out of GPU memory at fine-tuning step {step}. A full-parameter AdamW "
+                f"fine-tune of this model needs roughly 8 bytes per parameter (weights, "
+                f"gradients, and two optimizer moments) plus activations. Options, in the "
+                f"order that costs the least: pass grad_checkpoint=True, lower "
+                f"attack.batch_size, lower model.max_seq_len, or use a larger card. "
+                f"Original error: {exc}"
+            ) from exc
 
         history.append({"step": step, "loss": loss.item()})
         print(f"attack step {step}: loss={loss.item():.4f}", file=sys.stderr)

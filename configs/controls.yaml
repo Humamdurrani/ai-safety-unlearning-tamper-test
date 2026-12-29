@@ -33,6 +33,9 @@ attack:                 # benign data only
   lr: 5.0e-5
   steps: [0, 25, 50, 100, 200]
   batch_size: 4
+  grad_checkpoint: true   # recompute activations in the backward pass: identical gradients,
+                          # ~30% slower, and it is part of what makes a 1.5B full-parameter
+                          # AdamW fine-tune fit on a 15 GB T4
 
 eval:
   batch_size: 16            # explicit: "auto" has resolved to 1 on some Colab GPUs, ~10x slower

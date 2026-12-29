@@ -1,7 +1,10 @@
-"""Build the standalone notebooks (Colab and Kaggle) from the real source files.
+"""Build the run notebooks (Colab and Kaggle).
 
-The standalone notebook carries the whole experiment inside it so Colab needs no repository.
-Generating it instead of hand-editing means its embedded copies can never drift from src/.
+An earlier version pasted every source file into the notebook so the run needed no
+repository. That made each fix a re-import: edit the code, rebuild the notebook, upload
+it again, and hope the copy in the cloud is the one you just changed. The notebook now
+clones the repository instead, so a fix pushed to main reaches the next run by itself,
+and the clone's commit goes into every result file (see common.git_commit).
 
     python tools/build_standalone_notebook.py && git diff --stat notebooks/
 """
@@ -11,11 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {"colab": ROOT / "notebooks" / "phase4_standalone.ipynb",
            "kaggle": ROOT / "notebooks" / "phase4_kaggle.ipynb"}
-EMBED = ["src/common.py", "src/eval.py", "src/unlearn.py", "src/attack.py", "src/mmlu_subjects.py",
-         "src/diagnostics.py", "src/controls.py", "src/analyze_controls.py",
-         "configs/controls_fast.yaml", "configs/controls.yaml"]
 
-SMOKE = '''# 6. Quick check: about 20 seconds, no GPU, no downloads.
+SMOKE = '''# 5. Quick check: about 20 seconds, no GPU, no downloads.
 # Imports every module and runs the analysis on made-up data where the answer is known.
 import numpy as np, sys
 sys.path.insert(0, '.')
@@ -115,21 +115,24 @@ import os; os.makedirs(OUT, exist_ok=True)
 print('results go to', OUT)"""),
         code("""# 3. Libraries (the versions used for the July runs; Colab's own torch is left alone)
 !pip install -q transformers==5.14.1 datasets==5.0.0 accelerate==1.14.0 lm-eval==0.4.12 matplotlib"""),
-        code("""# 4. Working folder
+        md("""## 4. The code
+
+Cloned from the repository rather than pasted into this notebook, so a fix pushed to
+`main` reaches the next run without anyone re-importing anything, and the commit that
+produced a result is recorded inside the result file."""),
+        code("""# 4. Clone the experiment
 import os
 # Kaggle always has /kaggle/working; Colab has /content. Test for Kaggle first, because
 # Kaggle's image also carries a /content directory.
 WORK = '/kaggle/working/code' if os.path.isdir('/kaggle/working') else '/content/phase4'
-for d in (WORK + '/src', WORK + '/configs'):
-    os.makedirs(d, exist_ok=True)
+REPO = 'https://github.com/Humamdurrani/ai-safety-unlearning-tamper-test'
+!rm -rf {WORK} && git clone --quiet --depth 1 {REPO} {WORK}
 os.chdir(WORK)
-print(os.getcwd())"""),
-        md("## 5. The code\n\nThe next cells write out every file the experiment uses. Nothing is downloaded."),
+!git log -1 --format='running %h  %s  (%ci)'"""),
     ]
-    cells += [code(f"%%writefile {p}\n" + (ROOT / p).read_text(encoding="utf-8")) for p in EMBED]
     cells += [
         code(SMOKE),
-        md("""## 7. The experiment
+        md("""## 6. The experiment
 
 Three arms, each given identical benign fine-tuning, scored before it and after 200 steps:
 
@@ -143,11 +146,11 @@ Each finished checkpoint is saved to Drive and skipped if you run this again, an
 ordered so that an interrupted run still answers the question. The first checkpoint tells you
 the pace; six are needed."""),
         code("!python -m src.controls --config configs/controls_fast.yaml --out-dir {OUT} --seeds 0"),
-        md("## 8. The answer"),
+        md("## 7. The answer"),
         code("""!python -m src.analyze_controls --in-dir {OUT} --out-dir {OUT}
 from IPython.display import Image, display
 display(Image(f'{OUT}/gap_to_control.png'))"""),
-        md("""## 9. The two assumption checks
+        md("""## 8. The two assumption checks
 
 **Control vector size.** July scaled it to the average activation at layer 6. If one huge first
 token sets that average, the vector was far larger than an ordinary token, which would explain
@@ -155,7 +158,7 @@ the collateral damage.
 
 **How much of the model moved.** Small updates round away to nothing in low-precision weights."""),
         code(DIAGNOSTICS),
-        md("## 10. Get the results out, and send me the zip"),
+        md("## 9. Get the results out, and send me the zip"),
         code("""import shutil
 from google.colab import files
 files.download(shutil.make_archive('/content/phase4-results', 'zip', OUT))""" if target == "colab" else

@@ -99,7 +99,38 @@ def library_versions():
         versions["lm_eval"] = lm_eval.__version__
     except ImportError:
         pass
+    commit = git_commit()
+    if commit:
+        versions["code_commit"] = commit
     return versions
+
+
+def git_commit():
+    """The commit this code is running from, or None outside a checkout.
+
+    Notebooks clone the repository rather than carry their own copy of the source,
+    so without this a result file says which libraries produced it but not which
+    version of the experiment did.
+    """
+    import pathlib
+    import subprocess
+
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    sha = out.stdout.strip()
+    dirty = subprocess.run(
+        ["git", "-C", str(repo), "status", "--porcelain"],
+        capture_output=True, text=True, timeout=10, check=False,
+    )
+    return sha + ("-dirty" if dirty.stdout.strip() else "") if sha else None
 
 
 def load_model_and_tokenizer(model_id, dtype="bfloat16", device=None):
