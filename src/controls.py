@@ -66,7 +66,10 @@ def load_base(config, device):
     tokenizer = AutoTokenizer.from_pretrained(name)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    _, dtype = pick_dtype(config["model"]["dtype"])
+    # This model gets fine-tuned, so the scoring-safe float16 fallback must not be
+    # applied silently: it diverges. See common.pick_dtype.
+    _, dtype = pick_dtype(config["model"]["dtype"],
+                          for_training=not config["model"].get("allow_fp16_training", False))
     model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
     return model.to(device), tokenizer
 
@@ -131,6 +134,12 @@ def run_arm(config, arm, seed, out_dir, device, groups, load_model=load_base, te
             done, last_loss = steps, history[-1]["loss"]
         if steps not in todo:
             continue
+        # Gradients are dead weight during scoring and the optimizer keeps its moments
+        # anyway; the first post-fine-tuning eval ran out of memory on top of them.
+        if optimizer is not None:
+            optimizer.zero_grad(set_to_none=True)
+        if device == "cuda":
+            torch.cuda.empty_cache()
         started = time.time()
         scores = run_item_eval(model, tokenizer, groups, seed=seed, batch_size=batch_size,
                                task_manager=task_manager)

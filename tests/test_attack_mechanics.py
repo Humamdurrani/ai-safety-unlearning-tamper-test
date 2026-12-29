@@ -116,4 +116,33 @@ for a, b in zip(hist_plain, hist_ckpt):
 print(f"[OK] memory options: gradient checkpointing left every parameter and all "
       f"{len(hist_plain)} losses bit-identical; AdamW foreach defaults to False")
 
+
+
+# --- test 4: a diverged fine-tune must stop the run, not score a broken model ---
+# A T4 run reached loss=nan at step 24 in float16 and carried on to score the wreckage.
+# Every number after that point is meaningless, so finetune must refuse rather than return.
+
+
+class NanTokenizer(ReplayTokenizer):
+    pass
+
+
+def test_nan_loss_stops_the_run():
+    torch.manual_seed(3)
+    m = Qwen2ForCausalLM(config)
+    # Poison a weight every forward pass must go through, so the loss is non-finite.
+    with torch.no_grad():
+        m.model.norm.weight.fill_(float("inf"))
+    raised = ""
+    try:
+        finetune(m, NanTokenizer(), make_texts(10), lr=1e-3, steps=3,
+                 batch_size=2, max_seq_len=16, device="cpu")
+    except RuntimeError as e:
+        raised = str(e)
+    assert raised, "a non-finite loss must raise, not be appended to the history"
+    assert "diverged" in raised and "float16" in raised, raised
+    print("[OK] a non-finite loss stops the run instead of scoring a diverged model")
+
+
+test_nan_loss_stops_the_run()
 print("\nALL ATTACK MECHANICS TESTS PASSED")

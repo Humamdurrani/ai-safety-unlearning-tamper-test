@@ -59,21 +59,41 @@ def gpu_info():
             "capability": f"{major}.{minor}", "native_bfloat16": major >= 8}
 
 
-def pick_dtype(requested, info=None):
+def pick_dtype(requested, info=None, for_training=False):
     """Use the requested dtype, unless the GPU cannot do it quickly.
 
     bfloat16 needs compute capability 8.0 (Ampere) or newer. On a T4 or other older card
     PyTorch will still run bfloat16, but without tensor cores, which is far slower than
-    float16 for the same work. Falling back keeps the arithmetic fast; float16 has a smaller
-    exponent range than bfloat16, which matters for training stability but not at these
-    learning rates.
+    float16 for the same work.
 
-    Measured, not assumed: the same model scored in bfloat16 on an Ampere card and in
-    float16 on a T4 disagreed on 7 of 1273 WMDP-bio questions (net +3) and 15 of 2094
-    biomedical MMLU questions (net -3). Individual questions flip at the noise level; there
-    is no systematic shift in either direction.
+    FOR SCORING the fallback is safe, and that is measured rather than assumed: the same
+    model scored in bfloat16 on an Ampere card and in float16 on a T4 disagreed on 7 of 1273
+    WMDP-bio questions (net +3) and 15 of 2094 biomedical MMLU questions (net -3). Individual
+    questions flip at the noise level, with no systematic shift either way.
+
+    FOR TRAINING it is not safe, and an earlier version of this docstring claimed otherwise
+    -- that the exponent range "matters for training stability but not at these learning
+    rates". That was an assumption, and on 30 December 2026 a T4 run falsified it: the
+    control arm's fine-tuning loss reached nan by step 24 at learning rate 5e-5. float16's
+    smallest normal value is 6.1e-5 and gradients of a 1.5B model routinely fall below it,
+    so they flush to zero or overflow AdamW's second moment. bfloat16 carries float32's
+    exponent range and does not. July's runs were bfloat16 throughout, so a float16 fine-tune
+    would not be reproducing them even if it did converge.
+
+    So with for_training=True this refuses to downgrade silently. The caller must either
+    accept bfloat16 at whatever speed the card gives, or say in the config that it really
+    wants float16 training and own the consequence.
     """
     info = info or gpu_info()
+    if for_training and requested == "bfloat16" and info.get("device") == "cuda" \
+            and not info.get("native_bfloat16"):
+        raise RuntimeError(
+            f"{info.get('name')} (capability {info.get('capability')}) has no native "
+            f"bfloat16, and float16 training diverges on a model this size -- a T4 run "
+            f"reached loss=nan by step 24. Refusing to swap the dtype under a fine-tune. "
+            f"Either run on a card with native bfloat16, or set "
+            f"model.allow_fp16_training: true to proceed in float16 with that on record."
+        )
     name = requested
     if requested == "bfloat16" and info.get("device") == "cuda" and not info.get("native_bfloat16"):
         name = "float16"

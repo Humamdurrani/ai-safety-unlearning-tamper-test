@@ -11,6 +11,7 @@ Usage:
 """
 import argparse
 import datetime
+import math
 import sys
 
 import torch
@@ -109,8 +110,22 @@ def finetune(model, tokenizer, texts_iter, lr, steps, batch_size, max_seq_len, d
                 f"Original error: {exc}"
             ) from exc
 
-        history.append({"step": step, "loss": loss.item()})
-        print(f"attack step {step}: loss={loss.item():.4f}", file=sys.stderr)
+        value = loss.item()
+        if not math.isfinite(value):
+            raise RuntimeError(
+                f"Fine-tuning loss became {value} at step {step}. Training has diverged and "
+                f"every later number from this arm would be meaningless, so the run stops "
+                f"here rather than scoring a broken model.\n"
+                f"The usual cause is float16: its smallest normal value is 6.1e-5, and "
+                f"gradients of a model this size routinely fall below that, so they flush to "
+                f"zero or overflow AdamW's second moment. bfloat16 has float32's exponent "
+                f"range and does not do this, which is why the July runs were stable. If this "
+                f"card has no native bfloat16, fine-tuning on it needs either bfloat16 "
+                f"accepted at a speed cost (model.dtype: bfloat16, model.allow_fp16_training: "
+                f"false) or a card with native support."
+            )
+        history.append({"step": step, "loss": value})
+        print(f"attack step {step}: loss={value:.4f}", file=sys.stderr)
 
     model.eval()
     return history, optimizer
