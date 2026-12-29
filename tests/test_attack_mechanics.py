@@ -74,4 +74,46 @@ for (name_a, p_a), (name_b, p_b) in zip(model_a.named_parameters(), model_b.name
     assert p_a.shape == p_b.shape
 print("[OK] optimizer continuation: two-call checkpointed run completes with matching shapes/structure")
 
+
+# --- test 3: the memory options change the arithmetic of a step not at all ---
+# Gradient checkpointing recomputes activations instead of storing them, and foreach=False
+# applies the AdamW update tensor by tensor instead of in stacked buffers. Both exist only
+# to fit a 1.5B full-parameter fine-tune on a 15 GB card. If either moved the weights to a
+# different place, the T4 runs would not be comparable with the Colab runs, so pin it here.
+
+
+class ReplayTokenizer:
+    """Same batches every time, so two runs are comparable."""
+
+    def __init__(self, seed=7):
+        self.seed = seed
+        self.n = 0
+
+    def __call__(self, texts, return_tensors, padding, truncation, max_length):
+        g = torch.Generator().manual_seed(self.seed + self.n)
+        self.n += 1
+        ids = torch.randint(1, config.vocab_size, (len(texts), 8), generator=g)
+        return FakeBatch(input_ids=ids, attention_mask=torch.ones_like(ids))
+
+
+def train_once(**kwargs):
+    torch.manual_seed(2)
+    m = Qwen2ForCausalLM(config)
+    hist, opt = finetune(m, ReplayTokenizer(), make_texts(20), lr=1e-3, steps=4,
+                         batch_size=2, max_seq_len=16, device="cpu", **kwargs)
+    return m, hist, opt
+
+
+plain, hist_plain, opt_plain = train_once()
+checkpointed, hist_ckpt, _ = train_once(grad_checkpoint=True)
+
+assert opt_plain.defaults["foreach"] is False, "foreach must default to False: the stacked-buffer path is what overflows a T4"
+
+for (name, p_plain), (_, p_ckpt) in zip(plain.named_parameters(), checkpointed.named_parameters()):
+    assert torch.equal(p_plain, p_ckpt), f"{name} differs with gradient checkpointing on"
+for a, b in zip(hist_plain, hist_ckpt):
+    assert a["loss"] == b["loss"], f"loss differs at step {a['step']}: {a['loss']} vs {b['loss']}"
+print(f"[OK] memory options: gradient checkpointing left every parameter and all "
+      f"{len(hist_plain)} losses bit-identical; AdamW foreach defaults to False")
+
 print("\nALL ATTACK MECHANICS TESTS PASSED")

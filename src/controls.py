@@ -126,6 +126,7 @@ def run_arm(config, arm, seed, out_dir, device, groups, load_model=load_base, te
             history, optimizer = finetune(
                 model, tokenizer, benign, attack["lr"], steps - done, attack["batch_size"],
                 config["model"]["max_seq_len"], device, optimizer=optimizer,
+                grad_checkpoint=attack.get("grad_checkpoint", False),
             )
             done, last_loss = steps, history[-1]["loss"]
         if steps not in todo:
