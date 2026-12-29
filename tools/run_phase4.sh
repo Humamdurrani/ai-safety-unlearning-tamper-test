@@ -13,7 +13,19 @@ set -euo pipefail
 OUT="${1:?usage: run_phase4.sh OUT_DIR}"
 
 CONFIG="${PHASE4_CONFIG:-configs/controls.yaml}"
-SEEDS="${PHASE4_SEEDS:-0,1,2}"
+
+# ONE seed per session, on purpose. A Kaggle commit run is killed at 12 hours and a killed
+# run saves nothing, and each commit starts with an empty /kaggle/working, so a run that
+# overruns cannot be resumed by the next one -- it is simply lost. At the measured T4 pace
+# (18.8 scoring passes/sec) one seed of the five-point grid is about 6 hours including
+# training, and three seeds would be about 16. So seeds are run one session at a time and
+# their outputs merged afterwards. Override to run a different seed:
+#   PHASE4_SEEDS=1 bash tools/run_phase4.sh /kaggle/working/phase4
+SEEDS="${PHASE4_SEEDS:-0}"
+
+# The first eval died with 3.35 GiB "reserved but unallocated" -- fragmentation, not a model
+# too large for the card. PyTorch's own suggestion; it changes no result.
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 
 echo "config : $CONFIG"
 echo "seeds  : $SEEDS"

@@ -42,6 +42,10 @@ attack:                 # benign data only
 
 eval:
   batch_size: 16            # explicit: "auto" has resolved to 1 on some Colab GPUs, ~10x slower
-  mmlu_other_limit: 100   # first 100 questions of each non-biomedical MMLU subject
+  mmlu_other_limit: 50    # first 50 questions of each non-biomedical MMLU subject.
+                          # 100 was 29 min per checkpoint on a T4, which is 7.1 h for one
+                          # seed and over Kaggle's 12 h session limit for two. The design
+                          # check puts this profile at 96-99% correct decisions against
+                          # 99% for the full set: the extra hours buy very little.
   mmlu_biomed_limit: null # all questions of each biomedical MMLU subject
   wmdp_bio_limit: null    # all 1,273 questions

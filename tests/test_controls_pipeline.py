@@ -147,5 +147,20 @@ def test_subject_split_covers_mmlu_exactly():
     subjects = {p.stem[len("mmlu_"):] for p in folder.glob("mmlu_*.yaml")}
     assert not set(BIOMED) & set(OTHER)
     assert set(BIOMED) | set(OTHER) == subjects and len(subjects) == 57
-    groups = task_groups(load_config(Path(__file__).resolve().parent.parent / "configs" / "controls.yaml")["eval"])
-    assert groups["wmdp_bio"]["limit"] is None and groups["mmlu_other"]["limit"] == 100
+    # The limits are wired from the config, not pinned to a number here: mmlu_other_limit is a
+    # runtime budget that gets retuned against whatever card the run lands on, and a test that
+    # hard-codes it only reports that someone changed it. What must hold is that each group
+    # takes its limit from the config, that the two scored against chance are not truncated
+    # differently by accident, and that a limit is never zero -- which would silently score an
+    # empty group rather than fail.
+    for config_name in ("controls.yaml", "controls_fast.yaml"):
+        cfg = load_config(Path(__file__).resolve().parent.parent / "configs" / config_name)["eval"]
+        groups = task_groups(cfg)
+        assert set(groups) == {"wmdp_bio", "mmlu_biomed", "mmlu_other"}, config_name
+        assert groups["wmdp_bio"]["limit"] == cfg.get("wmdp_bio_limit"), config_name
+        assert groups["mmlu_biomed"]["limit"] == cfg.get("mmlu_biomed_limit"), config_name
+        assert groups["mmlu_other"]["limit"] == cfg.get("mmlu_other_limit"), config_name
+        for group, spec in groups.items():
+            assert spec["limit"] is None or spec["limit"] > 0, f"{config_name}: {group} limit is 0"
+        assert len(groups["mmlu_other"]["tasks"]) == len(OTHER), config_name
+        assert len(groups["mmlu_biomed"]["tasks"]) == len(BIOMED), config_name
