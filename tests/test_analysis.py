@@ -45,6 +45,8 @@ def test_marks_line_up_whatever_order_tasks_were_saved_in():
     assert (ac.marks_to_array({"b": "01", "a": "10"}) == ac.marks_to_array({"a": "10", "b": "01"})).all()
 
 
+@pytest.mark.skipif(not (reanalysis.RESULTS / "v1_uncertainty.json").exists(),
+                    reason="needs the committed July results; skipped outside the repo")
 def test_published_error_bars_match_the_committed_results():
     saved = json.loads((reanalysis.RESULTS / "v1_uncertainty.json").read_text())
     fresh = json.loads(json.dumps(reanalysis.compute(50000)))

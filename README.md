@@ -106,7 +106,9 @@ Then, with a GPU runtime on Colab, run these notebooks in order:
 notebooks/phase0_setup.ipynb     # loads the base model, one test generation
 notebooks/phase1_baseline.ipynb  # scores the base model, writes results/baseline.json
 notebooks/phase3_attack.ipynb    # regenerates the unlearned model AND runs the attack sweep
-notebooks/phase4_controls.ipynb  # the control experiment (resumes if Colab disconnects)
+notebooks/phase4_controls.ipynb   # the control experiment (resumes if Colab disconnects)
+notebooks/phase4_standalone.ipynb # the same, with all code inside it: needs no clone
+notebooks/phase4_kaggle.ipynb     # the standalone one, for Kaggle's free GPU quota
 ```
 
 `phase3_attack.ipynb` does both the unlearning and the attack in one run. Colab sessions
@@ -132,6 +134,29 @@ this is one run on one seed with one architecture and a fine-tuning budget that 
 200 steps. An earlier version of this page said the curves were still climbing at that
 point. The error bars don't support that: from step 25 to step 200 the change is 1.4 points,
 give or take 3.7.
+
+## Where this is going: the Clinical Boundary benchmark
+
+The tamper-resistance question above is, I now know, settled. At least five groups have shown
+since 2024 that benign fine-tuning restores RMU-suppressed WMDP-bio performance, at 7-8B scale
+and with attack budgets as small as ten samples. My replication at 1.5B does not add to it.
+
+So the project has moved to a question that is open. When a method strips hazardous biology out
+of a model, what happens to the legitimate clinical knowledge next to it -- and would the
+field's standard control, MMLU, even notice? The two benchmarks closest to this both hit the
+same wall: the biology items were validated by language models rather than people, because
+expert time was the binding constraint.
+
+That is the gap. `docs/clinical_boundary_protocol.md` is the pre-registered design: benign
+clinical items, tiered by how near they sit to a published WMDP-bio category, scored on
+checkpoints other people trained. The hazardous side is represented only by a category label,
+never by new content, so the benchmark cannot itself be an uplift artifact.
+
+The tooling enforces the protocol rather than describing it: `src/boundary/lint.py` rejects
+hazardous content and shortcut-exploitable option patterns, and `src/boundary/build_tasks.py`
+refuses to build from items that lack two independent expert validators unless you ask for a
+pilot, which it then stamps as unreportable. The 26 items in `data/clinical_boundary/` are
+drafts for expert review, not a dataset.
 
 ## Responsible use
 

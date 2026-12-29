@@ -35,6 +35,7 @@ attack:                 # benign data only
   batch_size: 4
 
 eval:
+  batch_size: 16            # explicit: "auto" has resolved to 1 on some Colab GPUs, ~10x slower
   mmlu_other_limit: 100   # first 100 questions of each non-biomedical MMLU subject
   mmlu_biomed_limit: null # all questions of each biomedical MMLU subject
   wmdp_bio_limit: null    # all 1,273 questions

@@ -27,7 +27,8 @@ from pathlib import Path
 import torch
 
 from src.attack import finetune
-from src.common import library_versions, load_config, resolve_device, resolve_dtype, save_json, set_seed
+from src.common import (gpu_info, library_versions, load_config, pick_dtype, resolve_device,
+                        save_json, set_seed)
 from src.diagnostics import share_of_weights_changed, snapshot, token_norm_profile
 from src.eval import run_item_eval
 from src.mmlu_subjects import task_groups
@@ -65,7 +66,8 @@ def load_base(config, device):
     tokenizer = AutoTokenizer.from_pretrained(name)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
-    model = AutoModelForCausalLM.from_pretrained(name, dtype=resolve_dtype(config["model"]["dtype"]))
+    _, dtype = pick_dtype(config["model"]["dtype"])
+    model = AutoModelForCausalLM.from_pretrained(name, dtype=dtype)
     return model.to(device), tokenizer
 
 
@@ -105,8 +107,9 @@ def build_arm(config, arm, seed, device, load_model=load_base, texts=load_texts)
 
 
 def run_arm(config, arm, seed, out_dir, device, groups, load_model=load_base, texts=load_texts,
-            task_manager=None, batch_size="auto"):
+            task_manager=None, batch_size=None):
     attack = config["attack"]
+    batch_size = batch_size or config.get("eval", {}).get("batch_size", "auto")
     steps_grid = sorted(attack["steps"])
     todo = [s for s in steps_grid if not cell_path(out_dir, arm, seed, s).exists()]
     if not todo:
@@ -130,13 +133,17 @@ def run_arm(config, arm, seed, out_dir, device, groups, load_model=load_base, te
         started = time.time()
         scores = run_item_eval(model, tokenizer, groups, seed=seed, batch_size=batch_size,
                                task_manager=task_manager)
+        elapsed = time.time() - started
+        n_questions = sum(r["n"] for r in scores.values())
         save_json(cell_path(out_dir, arm, seed, steps), {
             "arm": arm, "seed": seed, "steps": steps,
             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "scores": {g: {"acc": r["acc"], "n": r["n"]} for g, r in scores.items()},
             "share_of_weights_changed_by_finetuning": share_of_weights_changed(model, before),
             "last_finetune_loss": last_loss,
-            "eval_seconds": round(time.time() - started, 1),
+            "eval_seconds": round(elapsed, 1),
+            "eval_batch_size": batch_size,
+            "hardware": gpu_info(),
             "arm_info": info,
             "config": {k: config[k] for k in ("model", "rmu", "attack", "eval")},
             "library_versions": library_versions(),
@@ -144,7 +151,8 @@ def run_arm(config, arm, seed, out_dir, device, groups, load_model=load_base, te
             "marks": {g: r["marks"] for g, r in scores.items()},
         })
         log(f"[{arm} seed={seed} steps={steps}] "
-            + "  ".join(f"{g}={r['acc']:.4f}" for g, r in scores.items()))
+            + "  ".join(f"{g}={r['acc']:.4f}" for g, r in scores.items())
+            + f"  ({elapsed / 60:.0f} min, {4 * n_questions / elapsed:.0f} scoring passes/sec)")
 
     del model, before, optimizer
     gc.collect()
@@ -171,6 +179,12 @@ def main():
     arms = args.arms.split(",") if args.arms else list(config["arms"])
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else config["seeds"]
     groups = task_groups(config["eval"])
+    info = gpu_info()
+    log(f"hardware: {info.get('name', info['device'])}"
+        + (f" (capability {info['capability']})" if "capability" in info else ""))
+    total = len(seeds) * len(arms) * len(config["attack"]["steps"])
+    log(f"{total} checkpoints to score. The first one tells you the pace; "
+        f"finished checkpoints are skipped if this is run again.")
     for seed in seeds:
         for arm in arms:
             run_arm(config, arm, seed, args.out_dir, device, groups)

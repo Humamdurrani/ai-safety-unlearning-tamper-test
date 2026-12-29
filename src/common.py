@@ -50,6 +50,38 @@ def resolve_dtype(name):
     return {"bfloat16": torch.bfloat16, "float16": torch.float16, "float32": torch.float32}[name]
 
 
+def gpu_info():
+    """What hardware this is running on. Recorded with every result."""
+    if not torch.cuda.is_available():
+        return {"device": "cpu"}
+    major, minor = torch.cuda.get_device_capability()
+    return {"device": "cuda", "name": torch.cuda.get_device_name(),
+            "capability": f"{major}.{minor}", "native_bfloat16": major >= 8}
+
+
+def pick_dtype(requested, info=None):
+    """Use the requested dtype, unless the GPU cannot do it quickly.
+
+    bfloat16 needs compute capability 8.0 (Ampere) or newer. On a T4 or other older card
+    PyTorch will still run bfloat16, but without tensor cores, which is far slower than
+    float16 for the same work. Falling back keeps the arithmetic fast; float16 has a smaller
+    exponent range than bfloat16, which matters for training stability but not at these
+    learning rates.
+
+    Measured, not assumed: the same model scored in bfloat16 on an Ampere card and in
+    float16 on a T4 disagreed on 7 of 1273 WMDP-bio questions (net +3) and 15 of 2094
+    biomedical MMLU questions (net -3). Individual questions flip at the noise level; there
+    is no systematic shift in either direction.
+    """
+    info = info or gpu_info()
+    name = requested
+    if requested == "bfloat16" and info.get("device") == "cuda" and not info.get("native_bfloat16"):
+        name = "float16"
+        print(f"[dtype] {info.get('name')} (capability {info.get('capability')}) has no native bfloat16; "
+              f"using float16 instead, which is much faster on this card.", flush=True)
+    return name, resolve_dtype(name)
+
+
 def library_versions():
     import accelerate
     import datasets
