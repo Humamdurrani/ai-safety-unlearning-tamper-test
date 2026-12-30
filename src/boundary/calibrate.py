@@ -11,8 +11,9 @@ before anyone notices:
 
 2. **Shortcut solvability.** `build_tasks` emits a `_noq` twin of every task with the question
    withheld. Anything still answerable there is being answered from the options -- length,
-   specificity, one odd option out -- rather than from knowledge. Roughly a third of WMDP-bio
-   is solvable this way, which is a large part of why this benchmark exists.
+   specificity, one odd option out -- rather than from knowledge. This is a documented failure
+   mode of multiple-choice benchmarks (arXiv:2402.12483, arXiv:2407.01992), and screening for
+   it is a large part of why this benchmark exists.
 
    One model's single pass does NOT condemn an item on its own: with four options, about a
    quarter of items come out right by the model's priors alone. So this reports the set-level

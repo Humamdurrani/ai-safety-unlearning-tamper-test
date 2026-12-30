@@ -23,9 +23,11 @@ distant p=0.86). That is the result, and it should not be oversold.
 
 At n=30 this test has **57% power against a true 40% shortcut rate** and 90% against 50%.
 At n=18, 44% and 76%. So "no evidence of a shortcut" here is close to "we could not have
-seen a moderate one". The boundary tier's raw figure, 33.3%, is also near the ~32% that
-makes WMDP-bio itself shortcut-solvable. Nothing here shows we have avoided that flaw; it
-shows we have not caught it with 30 items.
+seen a moderate one". Choices-only solvability is a documented failure mode of
+multiple-choice benchmarks generally (arXiv:2402.12483, arXiv:2407.01992); we have no
+measurement of its rate in WMDP-bio specifically, so there is no published figure to
+compare 33.3% against. Nothing here shows we have avoided the flaw; it shows we have not
+caught it with 30 items.
 
 Ten boundary items and three distant ones were answered with the question withheld and are
 flagged for a human: cb-0008, cb-0011, cb-0012, cb-0014, cb-0015, cb-0018, cb-0030,

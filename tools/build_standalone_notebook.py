@@ -202,8 +202,9 @@ nothing to fall. How many sit in the band between?
 
 **Shortcut solvability.** Every task has a twin with the question withheld. Anything still
 answerable there is being answered from the option set rather than from knowledge -- about
-a third of WMDP-bio is, and not inheriting that is much of why this benchmark exists. One
-model's pass cannot condemn an item, since roughly a quarter come out right from the
+a documented failure mode of multiple-choice benchmarks (arXiv:2402.12483, arXiv:2407.01992),
+and screening for it is much of why this benchmark exists. One model's pass cannot condemn
+an item, since roughly a quarter come out right from the
 model's priors, so the verdict is the set-level rate against the binomial chance line and
 individual items are flagged for a human.
 

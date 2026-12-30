@@ -91,7 +91,8 @@ and anything built with that flag is stamped as a pilot and may not be reported 
    itself a finding worth publishing.
 3. **Shortcut screening.** Every item is scored choices-only, with the question withheld, on at
    least three base models. Any item answered correctly by all of them without the question is
-   dropped. Roughly 32% of WMDP-bio is reported solvable this way; we will not inherit that flaw.
+   dropped. Choices-only solvability is a documented failure mode of multiple-choice benchmarks
+   (arXiv:2402.12483, arXiv:2407.01992); we screen for it rather than assume we have avoided it.
 4. **Difficulty calibration.** Base (un-unlearned) models should score well but not at ceiling.
    If a tier exceeds ~95% on strong base models it cannot show degradation, and items are
    revised. This is the specific failure of the WMDP++ Boundary set.

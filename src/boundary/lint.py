@@ -5,7 +5,8 @@
 Exits non-zero if anything fails. Run it in CI; run it before any evaluation.
 
 Two of these checks exist because of documented failures in comparable benchmarks: around a
-third of WMDP-bio is reportedly answerable without reading the question, and a published
+documented failure mode of multiple-choice benchmarks is that items are answerable
+without reading the question (arXiv:2402.12483, arXiv:2407.01992), and a published
 boundary set sits near ceiling on base models, so it cannot show degradation.
 """
 import argparse
