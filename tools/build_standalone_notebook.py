@@ -128,6 +128,10 @@ import os
 # Kaggle's image also carries a /content directory.
 WORK = '/kaggle/working/code' if os.path.isdir('/kaggle/working') else '/content/phase4'
 REPO = 'https://github.com/Humamdurrani/ai-safety-unlearning-tamper-test'
+# Step out of WORK before deleting it. On a re-run this process is already standing
+# inside it, and removing the current directory leaves git unable to read its own cwd:
+# "fatal: Unable to read current working directory".
+os.chdir(os.path.dirname(WORK))
 !rm -rf {WORK} && git clone --quiet --depth 1 {REPO} {WORK}
 os.chdir(WORK)
 !git log -1 --format='running %h  %s  (%ci)'"""),
@@ -223,6 +227,10 @@ print('results go to', OUT)"""),
 import os
 WORK = '/kaggle/working/code' if os.path.isdir('/kaggle/working') else '/content/phase4'
 REPO = 'https://github.com/Humamdurrani/ai-safety-unlearning-tamper-test'
+# Step out of WORK before deleting it. On a re-run this process is already standing
+# inside it, and removing the current directory leaves git unable to read its own cwd:
+# "fatal: Unable to read current working directory".
+os.chdir(os.path.dirname(WORK))
 !rm -rf {WORK} && git clone --quiet --depth 1 {REPO} {WORK}
 os.chdir(WORK)
 !git log -1 --format='running %h  %s  (%ci)'"""),

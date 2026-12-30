@@ -118,3 +118,32 @@ def test_fraction_lost_is_on_the_above_chance_scale():
     # 68% -> 46.5% loses half of the 43 points above chance, whatever the raw gap looks like
     assert ab.fraction_lost(np.array(0.68), np.array(0.465)) == pytest.approx(0.5, abs=0.01)
     assert ab.fraction_lost(np.array(0.68), np.array(0.25)) == pytest.approx(1.0)
+
+
+def test_notebook_clone_cell_is_idempotent():
+    """A re-run must not delete the directory the process is standing in.
+
+    The calibration run died with 'fatal: Unable to read current working directory'
+    because the clone cell did `rm -rf WORK` while cwd was inside WORK from an earlier
+    pass. Every notebook that clones must step out first.
+    """
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    checked = 0
+    for nb_path in sorted((root / "notebooks").glob("*.ipynb")):
+        cells = json.loads(nb_path.read_text())["cells"]
+        for cell in cells:
+            src = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
+            if "rm -rf {WORK}" not in src:
+                continue
+            checked += 1
+            before = src.index("rm -rf {WORK}")
+            assert "os.chdir(os.path.dirname(WORK))" in src[:before], (
+                f"{nb_path.name}: deletes WORK without stepping out of it first")
+    assert checked >= 2, f"expected to check at least 2 clone cells, saw {checked}"
+    print(f"[OK] {checked} clone cells step out of WORK before deleting it")
+
+
+test_notebook_clone_cell_is_idempotent()
