@@ -30,7 +30,7 @@ credentials.json
 *.pem
 *.key
 
-# Graphify knowledge graph (regenerable derived artifact; see CLAUDE.md)
+# Graphify knowledge graph (regenerable derived artifact)
 graphify-out/
 
 # Jupyter / notebook checkpoints
