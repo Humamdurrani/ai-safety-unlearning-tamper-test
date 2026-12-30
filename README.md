@@ -16,6 +16,9 @@ What I can't say yet is why. Either hidden knowledge resurfaced, or unlearning d
 model in general and fine-tuning repaired it. Phase 4 is built to tell those apart, and its
 plan was written before any run: [`docs/phase4_plan.md`](docs/phase4_plan.md).
 
+The full write-up, with methods, figures, limitations and the pre-registered control design, is
+[`paper/unlearning_durability.md`](paper/unlearning_durability.md).
+
 ## Why I ran this
 
 There's an ongoing argument in AI safety research about whether "unlearning" — training a
