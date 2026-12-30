@@ -147,6 +147,69 @@ half cannot run on older cards.
 
 ---
 
+---
+
+## Use of funds details: what net-new work does this unlock?
+
+Where the benchmark stands today: 48 draft items, **none expert-validated**; a pre-registered
+protocol, scoring harness, hazard lint and calibration tooling, all open-source and working;
+calibration against a single 1.5B model; 1.5 GPU-hours spent, on free Kaggle T4s. What exists
+is the method and the machinery. What does not exist is the benchmark.
+
+The funding buys five things that cannot be produced without it:
+
+1. **Expert validation — the step that turns drafts into a benchmark.** Zero items are
+   validated today, and our own tooling refuses to build an unvalidated item except as a
+   stamped pilot. Two independent validators per item, with Cohen's kappa reported whatever
+   it shows, is the single largest line and the one with no substitute.
+2. **Items authored by clinicians rather than drafted and then checked.** Calibration showed
+   the drafts are too easy — the base model answers 29 of 30 boundary items — which is
+   exactly the failure that expert authorship prevents and post-hoc review does not.
+3. **Scale from 48 to 200 items**, enough to withhold a representative 30% holdout and still
+   have the statistical power the design needs. At n=30 one item is 3.3 percentage points
+   and the shortcut screen has 57% power; neither is good enough to publish on.
+4. **A human baseline.** There is none today, so there is no reference for what the scores
+   mean. Five clinicians answering the full set supplies it.
+5. **Evaluation at the scale the question actually lives at** — published 7-8B checkpoints
+   (Zephyr-7B RMU, TAR-Bio, Deep Ignorance filtered and unfiltered, LLM-GAT) and a 70B-class
+   extension, instead of one 1.5B model on free T4s.
+
+No part of this is headcount. Every expert payment is a per-item honorarium to an external
+clinician contracted for task authoring, validation or the human baseline — the form's
+"talent incentives" category. No salaries, no new staff.
+
+---
+
+## Team capacity
+
+> **CONFIRM BEFORE SUBMITTING.** The hours below are placeholders and the validators are not
+> yet recruited — the recruitment brief is written but unsent. Replace the bracketed figures
+> with real ones and do not name anyone who has not agreed.
+
+**Domain**
+
+- **Dr. Qingyu Luo** — Instructor in Medicine, Harvard Medical School / Dana-Farber Cancer
+  Institute; OPOC co-founder. Clinical direction, adjudication of validator disagreements,
+  and the biosecurity review before release. Approximately **[N] h/week**.
+- **Two expert validators** — clinicians or biomedical PhDs, **to be contracted**, recruited
+  through the Dana-Farber network. Independent validation of every item on four criteria:
+  correct, standard, benign, discriminating. Approximately **3 h/week each over 8 weeks**.
+- **Five clinicians, human baseline** — one-off, approximately **3.5 h each**.
+
+**Engineering**
+
+- **Humam Zaman** — project lead; builds and runs the evaluation harness, the item pipeline
+  and the analysis. Approximately **[N] h/week**. The engineering is largely done: the
+  scoring harness, hazard lint, task builder, calibration and analysis are written, tested
+  and open-source. What remains is the item pipeline at 200-item scale and the evaluation
+  runs across public checkpoints.
+
+**Verifiers.** The benchmark needs no bespoke verifier. Scoring is log-likelihood comparison
+over four options via the EleutherAI harness, deterministic and already implemented. The
+non-trivial verification is statistical rather than infrastructural — a paired bootstrap over
+seeds and items, and the question-withheld twin that catches items answerable from the option
+set alone. Both exist and are under test.
+
 ## Short answers
 
 | Field | Answer |
